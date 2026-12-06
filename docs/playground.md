@@ -24,6 +24,27 @@ Open <http://127.0.0.1:8000/playground/>. `--playground` starts the HTTP server;
 
 Use **Playground** for one model, or open **Compare models** in the left sidebar to evaluate the same input with two different registered models. The comparison page is also available at `/playground/#/compare` and requires at least two registered models. Switching pages keeps each page's draft and completed results until you reload.
 
+When a selected model advertises image support in `/v1/models` (`input_capabilities`), an **Images** area appears below State. Choose or drop multiple PNG, JPEG, or WebP files, inspect the numbered previews, and remove individual images or clear the set. Text State may be empty when images are attached. The browser sends inline images in their displayed order; images are never replaced by captions. Compare sends the identical images to both models and applies their shared count, size, and format limits. Switching to an incompatible model keeps the images and explains what must change before running. Corrected JSONL exports retain the images.
+
+The built-in Kanana and Multimodal Gemma joint adapters accept up to 10 images per request, subject to their token limits. The default HTTP body limit is 2 MiB **including base64 and text**, so use smaller images when needed. The browser reads the active service limit from `/playground/api/config` and checks the complete request before submission. Images remain in the page's memory until reload; inference sends them to the configured server.
+
+For two multimodal models with different dependency versions, run each in its own environment. For example, start the [Multimodal Gemma joint configuration](../configs/embeddinggemma-2-multimodal-joint.yaml) using `jevembed[gemma-multimodal,server]`:
+
+```bash
+python -m jevembed --config configs/embeddinggemma-2-multimodal-joint.yaml --port 8013
+```
+
+In the Kanana environment, install `jevembed[http,server]` in addition to its inference dependencies, then register the remote decision service alongside Kanana:
+
+```bash
+python -m jevembed \
+  --config configs/kanana-2-v-decide-3b-2611.yaml \
+  --config configs/embeddinggemma-2-multimodal-remote.yaml \
+  --port 8012 --playground
+```
+
+Open `http://127.0.0.1:8012/playground/#/compare`. The `http_decision` adapter discovers the remote model's image capabilities from its registry and forwards the complete decision request to `/v1/systemone`. Keep port 8013 bound to loopback on the same host; only forward the main webpage port through SSH.
+
 Use **Compose workflow** at `/playground/#/compose` to build a recursive decision tree from Choice, Score, and Noul nodes. The root may be any of the three types. Every result branch can contain more nodes at any depth, and each node needs a unique question ID. The JSON view exports `version`, `model`, `state`, and the nested `root`; **Copy**, **Download**, and **Download JSON Schema** make the configuration reusable from application code. Running the workflow evaluates one active node at a time and follows only the branch selected by the model.
 
 **Game Lab** at `/playground/#/games` lets a model play four small, monochrome pixel games: Dino jump, Tetris-style falling blocks, Snake, and Racing. Choose a game and model, then step through moves or select **Play to the end** for a complete run. Every move comes from the selected embedding model through the same Choice API; the simulator supplies observations and applies the returned action. The board, move, probabilities, latency, and game score update together. Use **Replay the same start** to try another model on identical initial conditions; **New run** changes the starting seed. Runs stop after at most 12 turns. Falling blocks use fixed piece orientations. Tetris-style blocks and Snake show game outcomes rather than an artificial per-move accuracy label.

@@ -146,11 +146,19 @@ the cache. The model's combined text/image token limit still applies. Native
 truncation preserves images and can reject a request when protected content
 alone exceeds that limit.
 
-Other backends return 422 for images or explicit message histories. Audio,
+The [Multimodal Gemma joint adapter](multimodal-gemma.md) accepts the same
+`images` array with text/JSON State. Explicit message histories require Kanana.
+`GET /v1/models` returns each registered model's `input_capabilities`, including
+`images`, `messages`, `max_images`, `max_image_bytes`, and `image_mime_types`
+when supported. Undeclared capabilities are unavailable. The `http_decision`
+adapter forwards capabilities from a separate JevEmbed service, allowing models
+with incompatible runtimes to share a webpage. Other backends reject media.
+Audio,
 video, and image candidates are not supported. `--explain` validates structure
 and compiles without opening images or loading weights; it does not verify
-image decoding or full-checkpoint inference. Playground has no image upload
-control yet; use the API, Python, or CLI for this branch's multimodal requests.
+image decoding or full-checkpoint inference. [Playground and Compare](playground.md)
+provide multiple image upload, preview, and removal controls for image-capable
+models, with the same inline API format and service limits.
 
 ## Limits and responses
 

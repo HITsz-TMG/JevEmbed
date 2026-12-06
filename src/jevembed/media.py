@@ -82,3 +82,23 @@ def validate_media(request):
 
 def has_media(request):
     return bool(request.get("images")) or request.get("state_format") == "messages"
+
+
+def validate_capabilities(request, capabilities):
+    """Apply model-specific limits after the common inline-image validation."""
+    sources = list(request.get("images", []))
+    if request.get("state_format") == "messages":
+        for message in request["state"]:
+            if isinstance(message["content"], list):
+                sources.extend(part for part in message["content"] if part.get("type") not in ("text", "input_text"))
+    if len(sources) > capabilities.get("max_images", MAX_IMAGES):
+        raise ValidationError("Image count exceeds the selected model's limit")
+    for source in sources:
+        uri = image_source(source)
+        prefix, encoded = uri.split(",", 1)
+        mime = prefix[5:].split(";", 1)[0]
+        if mime not in capabilities.get("image_mime_types", ("image/png", "image/jpeg", "image/webp")):
+            raise ValidationError("Image format is unsupported by the selected model")
+        size = len(encoded) // 4 * 3 - (len(encoded) - len(encoded.rstrip("=")))
+        if size > capabilities.get("max_image_bytes", MAX_IMAGE_BYTES):
+            raise ValidationError("Image size exceeds the selected model's limit")

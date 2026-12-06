@@ -155,7 +155,7 @@ class ModelConfig:
             raise ValidationError("Projection checkpoint settings require the paired_projection backend")
         if self.backend == "jeva_decide" and not self.model_name_or_path:
             raise ValidationError("jeva_decide requires model_name_or_path")
-        if self.backend in ("gemma_typed_decision", "clef_gemma_decision") and not self.model_name_or_path:
+        if self.backend in ("gemma_typed_decision", "clef_gemma_decision", "gemma_multimodal", "http_decision") and not self.model_name_or_path:
             raise ValidationError(f"{self.backend} requires model_name_or_path")
         if self.backend == "gemma_typed_decision" and (not self.trust_remote_code or not self.code_revision):
             raise ValidationError("gemma_typed_decision requires trust_remote_code and a pinned code_revision")
@@ -171,7 +171,7 @@ class ModelConfig:
             raise ValidationError("max_input_tokens must be model_default or a positive integer")
         for name, choices in {"overflow_policy": ("error", "truncate"), "usage_mode": ("strict", "estimate"),
                               "backend": ("sentence_transformers", "http", "paired_projection", "kanana_decide",
-                                         "jeva_decide", "gemma_typed_decision", "clef_gemma_decision", "custom"),
+                                         "jeva_decide", "gemma_typed_decision", "clef_gemma_decision", "gemma_multimodal", "http_decision", "custom"),
                               "dtype": ("auto", "float32", "float16", "bfloat16"),
                               "pooling": ("model_default", "last_token", "mean", "cls"),
                               "query_truncation_side": ("left", "right"),

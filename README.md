@@ -24,7 +24,7 @@
 
 ## News
 
-- 06/12/2026: 🖼️ Added image/text and image-bearing message inference through Kanana, with the same Choice, Score, and Noul API. See [multimodal requests](docs/http.md#image-and-message-requests-kanana).
+- 07/12/2026: 🖼️ Added multi-image uploads, previews, and removal in Playground and Compare, with upload controls shown for image-capable models. Added Kanana image/message inference and [EmbeddingGemma 2 multimodal joint decisions](docs/multimodal-gemma.md) through the same Choice, Score, and Noul API. See [multimodal requests](docs/http.md#image-and-message-requests-kanana).
 - 23/11/2026: 🔌 Added support for [CLM-Qwen3.5-2B](configs/clm-qwen3.5-2b.yaml), [Jeva-4B](configs/jeva-4b.yaml), [Kanana-2-v-decide-3b-2611](configs/kanana-2-v-decide-3b-2611.yaml), [EmbeddingGemma Typed Decision](configs/embeddinggemma-2-ft-typed-decision.yaml), and [EmbeddingGemma2 Decision](configs/qnaug-embeddinggemma2-decision.yaml) for Choice, Score, and Noul decisions.
 - 29/9/2026: 📏 Added a versioned [benchmark module](docs/benchmark.md) with multi-file JSONL cases, unified Choice/Score/Noul evaluation, and structured JSON results.
 - 28/9/2026: ✨ Released [JevEmbed-Qwen3-Embedding-4B](https://huggingface.co/HIT-TMG/JevEmbed-Qwen3-Embedding-4B), fine-tuned on JevEmbed-Data, with merged weights and a LoRA adapter.
@@ -44,9 +44,9 @@
 
 ## Playground
 
-Explore Choice, Score, and Noul decisions in the browser, compare models, inspect JSON results, and try model-controlled pixel games in Game Lab.
+Explore Choice, Score, and Noul decisions in the browser, upload multiple images with supported models in Playground and Compare, inspect JSON results, and try model-controlled pixel games in Game Lab.
 
-![JevEmbed Playground showing a Choice decision and its probability distribution](assets/jevembed-playground.png)
+![JevEmbed Playground showing two uploaded images and a Kanana Choice decision identifying a cat and a dog](assets/jevembed-playground-multimodal.png)
 
 Run `python -m jevembed --playground`, then open `http://127.0.0.1:8000/playground/`. See the [Playground guide](docs/playground.md) for model configuration and usage.
 
@@ -159,6 +159,7 @@ Supported models are listed below. Configurations use Hugging Face repository ID
 | [kakaocorp/kanana-2-v-decide-3b-2611](https://huggingface.co/kakaocorp/kanana-2-v-decide-3b-2611) | `kanana-2-v-decide-3b-2611` | 2,560 | 20,480 | Native state/candidate vectors |
 | [mrm8488/embeddinggemma-2-ft-typed-decision](https://huggingface.co/mrm8488/embeddinggemma-2-ft-typed-decision) | `embeddinggemma-2-ft-typed-decision` | 768 | 8,192 | Separate state/question/option pooling + native head |
 | [qnaug/embeddinggemma2-decision](https://huggingface.co/qnaug/embeddinggemma2-decision) | `qnaug-embeddinggemma2-decision` | 768 | 1,024 | Joint question/option spans + local head |
+| [Danny-Dasilva/embeddinggemma-2-multimodal-typed-decision](https://huggingface.co/Danny-Dasilva/embeddinggemma-2-multimodal-typed-decision) | `embeddinggemma-2-multimodal-joint` | 768 | 8,192 | Native joint visual/text encoder + schema decision head |
 | [HIT-TMG/JevEmbed-KaLM-Embedding-V2.5](https://huggingface.co/HIT-TMG/JevEmbed-KaLM-Embedding-V2.5) | `jevembed-kalm-embedding-v2.5` | 896 | 1,024 | Mean |
 | [HIT-TMG/JevEmbed-Qwen3-Embedding-0.6B](https://huggingface.co/HIT-TMG/JevEmbed-Qwen3-Embedding-0.6B) | `jevembed-qwen3-embedding-0.6b` | 1,024 | 1,024 | Last-token |
 | [HIT-TMG/JevEmbed-Qwen3-Embedding-4B](https://huggingface.co/HIT-TMG/JevEmbed-Qwen3-Embedding-4B) | `jevembed-qwen3-embedding-4b` | 2,560 | 1,024 | Last-token |
@@ -167,7 +168,7 @@ CLM-v0.1-8B uses [Qwen/Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B) as its ba
 
 The decision integrations retain released heads and rendering. See [decision model runtimes](docs/compatibility.md#decision-model-runtimes) for dependencies, model behavior, and use with the shared examples. Their model extras need separate compatible environments; core installation and `--explain` still require no model libraries.
 
-Kanana also accepts inline image attachments and explicit message histories. Images are processed by its native vision encoder; candidates remain text. Other backends reject image and message requests. See [image and message requests](docs/http.md#image-and-message-requests-kanana).
+Kanana and [Multimodal Gemma joint](docs/multimodal-gemma.md) accept multiple inline image attachments. Kanana also accepts explicit message histories. Images are processed by native visual encoders; candidates remain text. Playground and Compare show upload controls based on each selected model's declared capabilities. See [image and message requests](docs/http.md#image-and-message-requests-kanana).
 
 See [model configuration and loading](docs/compatibility.md#model-configuration-and-loading) for aliases, truncation, remote-code trust, and model-specific behavior.
 

@@ -54,6 +54,10 @@ class KananaDecideBackend:
     normalization, one input at a time. JevEmbed owns the embedding cache.
     """
 
+    input_capabilities = {"images": True, "messages": True, "max_images": 10,
+                          "max_image_bytes": 10 * 1024 * 1024,
+                          "image_mime_types": ["image/png", "image/jpeg", "image/webp"]}
+
     def __init__(self, model_name_or_path=None, *, config=None, **options):
         self.config = config or ModelConfig(backend="kanana_decide",
                                            model_name_or_path=model_name_or_path or "", **options)

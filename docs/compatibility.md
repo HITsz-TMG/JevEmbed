@@ -5,7 +5,7 @@ JevEmbed v0.1 implements Jev-shaped JSON contracts based on the [API documentati
 | Area | JevEmbed v0.1 behavior |
 | --- | --- |
 | Input | State and instructions accept strings, objects, or arrays; nested JSON accepts finite numbers, booleans, and null |
-| Multimodal input | Kanana accepts inline PNG/JPEG/WebP `images` and explicit `state_format: messages`; other backends reject these requests; see [request format](http.md#image-and-message-requests-kanana) |
+| Multimodal input | Kanana and Multimodal Gemma joint accept multiple inline PNG/JPEG/WebP `images`; Kanana also accepts explicit `state_format: messages`. Remote decision models publish their capabilities; other backends reject images; see [request format](http.md#image-and-message-requests-kanana) |
 | Top-level output | Only `model`, `answers`, and `usage`; diagnostics use a separate interface |
 | Choice | One or more candidates, with no fixed count limit; null descriptions encode the name alone; ties follow request order. Large candidate sets increase inference work and memory use |
 | Score | 2–10 levels; level numbers are excluded from encoded text; full distribution with string numeric keys |
@@ -18,7 +18,7 @@ JevEmbed v0.1 implements Jev-shaped JSON contracts based on the [API documentati
 | Backend failures | HTTP 502; the entire request fails without partial answers |
 | Confidence | Normalized entropy by default; CLM uses the top-probability margin; neither is prediction accuracy |
 | Usage | Tokens actually encoded on this call; cache hits are excluded; `output_tokens=0`; not official billing usage |
-| `GET /v1/models` | Registered IDs and aliases; official SDK metadata fields are not reproduced |
+| `GET /v1/models` | Registered IDs, aliases, and declared `input_capabilities` (image support and limits); official SDK metadata fields are not reproduced |
 | HTTP embedding backend | Float vectors, index reordering, batching, per-call usage, and bounded retries; requires a compatible `/v1/embeddings` service |
 | HTTP length enforcement | The deployment must reject overlong inputs; the generic adapter rejects truncation and server-owned templates |
 | Local templates | Sentence Transformers models use repository modules with `include_prompt=true`; the paired-projection backend supports configurable text rendering and pooling |
@@ -63,6 +63,7 @@ The new decision models have incompatible Transformers requirements. Install eac
 | `clm,jeva` | CLM-Qwen3.5-2B and Jeva-4B | Python 3.12, Torch 2.9.1, Transformers 5.17.0 |
 | `gemma-decision` | mrm8488 and qnaug EmbeddingGemma decision heads | Torch 2.10 or later, Transformers 5.19.0; BF16 or FP32 |
 | `kanana` | Kanana-2-v-decide-3b-2611 | Torch 2.10.0, Transformers 5.5.3 |
+| `gemma-multimodal` | Danny-Dasilva EmbeddingGemma 2 multimodal joint member | Torch 2.11.0, Torchvision 0.26.0, Transformers 5.19.0; CPU FP32 or CUDA BF16 |
 | `local` with tested constraints | Existing Sentence Transformers embedding configurations | Torch 2.8.0, Transformers 4.51.0, Sentence Transformers 5.3.0 |
 
 Install each group with `python -m pip install -e '.[clm,jeva,server]'`, `python -m pip install -e '.[gemma-decision,server]'`, or `python -m pip install -e '.[kanana,server]'`. Jeva is pinned to commit `e2104e0720100f979f2cdd456a1cbbee96da0abd`. The existing `local` extra uses a different Transformers version.

@@ -52,8 +52,10 @@ response = client.system_one(
 )
 ```
 
-For Kanana, `system_one()` also accepts `images=[data_uri, ...]` and
-`state_format="messages"`. `evaluate()` and `evaluate_with_trace()` accept these
+For image-capable models, `system_one()` also accepts `images=[data_uri, ...]`.
+Kanana additionally accepts `state_format="messages"`; Multimodal Gemma joint
+accepts text/JSON State plus multiple image attachments. `client.models()` exposes
+each backend's declared `input_capabilities`. `evaluate()` and `evaluate_with_trace()` accept these
 fields in their request dictionaries. Images must be inline PNG/JPEG/WebP data
 URIs; see the [complete image and message examples](http.md#image-and-message-requests-kanana).
 
