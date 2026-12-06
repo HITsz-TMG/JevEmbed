@@ -5,6 +5,7 @@ JevEmbed v0.1 implements Jev-shaped JSON contracts based on the [API documentati
 | Area | JevEmbed v0.1 behavior |
 | --- | --- |
 | Input | State and instructions accept strings, objects, or arrays; nested JSON accepts finite numbers, booleans, and null |
+| Multimodal input | Kanana accepts inline PNG/JPEG/WebP `images` and explicit `state_format: messages`; other backends reject these requests; see [request format](http.md#image-and-message-requests-kanana) |
 | Top-level output | Only `model`, `answers`, and `usage`; diagnostics use a separate interface |
 | Choice | One or more candidates, with no fixed count limit; null descriptions encode the name alone; ties follow request order. Large candidate sets increase inference work and memory use |
 | Score | 2–10 levels; level numbers are excluded from encoded text; full distribution with string numeric keys |

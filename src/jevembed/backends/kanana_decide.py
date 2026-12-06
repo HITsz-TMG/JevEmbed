@@ -27,7 +27,9 @@ def compile_kanana_request(request, prompts):
     """
     from ..compiler import compile_request
 
-    plans = compile_request(request, prompts)
+    # Only candidates use the common text compiler. The native renderer owns
+    # state formatting, including images; avoid rendering base64 as query text.
+    plans = compile_request({**request, "state": ""}, prompts)
     for plan in plans:
         qid = plan.question_id
         if not qid:
@@ -39,7 +41,8 @@ def compile_kanana_request(request, prompts):
             raise ValidationError("Kanana candidate descriptions must not render empty")
         if len(set(texts)) != len(texts):
             raise ValidationError("Kanana candidates render to identical text")
-        payload = _compact({"state": request["state"], "question": request["questions"][qid]})
+        payload = _compact({"state": request["state"], "question": request["questions"][qid],
+                            **{key: request[key] for key in ("state_format", "images") if key in request}})
         plan.inputs[0] = EmbeddingInput("query", "", payload)
     return plans
 
@@ -137,7 +140,8 @@ class KananaDecideBackend:
         measurement_limit = 999_999
         if item.role == "query":
             wire = json.loads(item.text)
-            payload, _, candidates = ref.build_pairs(wire["state"], {"q": wire["question"]})["q"]
+            options = {key: wire[key] for key in ("state_format", "images") if key in wire}
+            payload, _, candidates = ref.build_pairs(wire["state"], {"q": wire["question"]}, **options)["q"]
             ref.validate_candidates(candidates, tokenizer, processor, limit, truncate=truncate)
             def render(maximum, shorten):
                 return ref.query_messages(payload, tokenizer, processor, maximum, truncate=shorten,
@@ -171,6 +175,8 @@ class KananaDecideBackend:
                         truncated.append({"index": index, **record})
             except (ValueError, KeyError, TypeError) as exc:
                 raise ValidationError(f"Invalid Kanana input: {exc}") from exc
+            except OSError as exc:
+                raise ValidationError("Cannot decode inline image data") from exc
             try:
                 vectors, tokens = self._model.embed_messages(messages)
                 return EmbeddingBatch(vectors.cpu().tolist(), tokens, "tokenizer", {"truncated": truncated})

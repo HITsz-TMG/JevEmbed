@@ -20,6 +20,7 @@ from .config import ModelConfig
 from .errors import BackendError, ValidationError
 from .prompts import PromptAdapter
 from .schemas import validate_request
+from .media import has_media
 from .scoring import normalize_vectors, score_plan
 from .serialization import SERIALIZATION_VERSION
 
@@ -88,6 +89,8 @@ class JevEmbed:
         if name not in self._aliases:
             raise ValidationError(f"Unknown model: {name}")
         entry = self._models[self._aliases[name]]
+        if has_media(request) and entry.config.backend != "kanana_decide":
+            raise ValidationError(f"Model {entry.config.model_id} does not support images or message states; use Kanana")
         if entry.config.backend == "kanana_decide":
             plans = compile_kanana_request(request, entry.config.prompts)
         elif entry.config.backend == "jeva_decide":
@@ -136,8 +139,12 @@ class JevEmbed:
     def evaluate(self, request):
         return self._evaluate(request, include_trace=False)
 
-    def system_one(self, *, state, questions, model=None):
+    def system_one(self, *, state, questions, model=None, state_format=None, images=None):
         request = {"state": state, "questions": questions}
+        if state_format is not None:
+            request["state_format"] = state_format
+        if images is not None:
+            request["images"] = images
         if model is not None:
             request["model"] = model
         return self.evaluate(request)

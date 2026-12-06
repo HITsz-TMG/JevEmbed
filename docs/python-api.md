@@ -52,6 +52,11 @@ response = client.system_one(
 )
 ```
 
+For Kanana, `system_one()` also accepts `images=[data_uri, ...]` and
+`state_format="messages"`. `evaluate()` and `evaluate_with_trace()` accept these
+fields in their request dictionaries. Images must be inline PNG/JPEG/WebP data
+URIs; see the [complete image and message examples](http.md#image-and-message-requests-kanana).
+
 ## Inspect inputs and traces
 
 `explain()` compiles and renders inputs without loading model weights. `evaluate_with_trace()` runs inference and returns both the standard response and diagnostics:

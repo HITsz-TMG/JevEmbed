@@ -72,6 +72,86 @@ print(response.json()["answers"]["department"]["choice"])
 
 The `httpx` timeout is the caller's wait limit; it is independent of the server's request-body read timeout. Install `httpx` with the project's standard requirements or `pip install -e '.[http]'`.
 
+## Image and message requests (Kanana)
+
+Use the existing endpoint with `configs/kanana-2-v-decide-3b-2611.yaml`.
+Install `.[kanana,server]` in its own environment as described in
+[decision model runtimes](compatibility.md#decision-model-runtimes).
+The CLI and Python API accept the same JSON contract.
+
+Add an `images` array to any text or JSON state. Each image is an inline
+`data:image/png;base64,...`, `data:image/jpeg;base64,...`, or
+`data:image/webp;base64,...` string. This example reads the image on the caller's
+computer and sends its bytes, so the inference server needs no local file path:
+
+```python
+import base64
+from pathlib import Path
+import httpx
+
+image = "data:image/png;base64," + base64.b64encode(Path("photo.png").read_bytes()).decode("ascii")
+request = {
+    "model": "kanana-2-v-decide-3b-2611",
+    "state": "Inspect this delivery photo.",
+    "images": [image],
+    "questions": {
+        "condition": {
+            "type": "choice",
+            "instructions": "What is the package condition?",
+            "criteria": {"intact": "Undamaged packaging", "damaged": "Visible packaging damage"},
+        },
+        "damage": {
+            "type": "score",
+            "instructions": "Rate the visible damage.",
+            "criteria": ["None", "Minor", "Severe"],
+        },
+        "opened": {"type": "noul", "instructions": "Has the package been opened?"},
+    },
+}
+response = httpx.post("http://127.0.0.1:8000/v1/systemone", json=request, timeout=300)
+response.raise_for_status()
+print(response.json())
+```
+
+For conversation history, set `state_format` explicitly to `"messages"` and use
+message objects in `state`. Without that field, arrays remain ordinary JSON;
+the server does not guess whether your data is a conversation.
+
+```python
+request.pop("images")
+request["state_format"] = "messages"
+request["state"] = [
+    {"role": "user", "content": [
+        {"type": "text", "text": "Inspect this delivery photo."},
+        {"type": "image_url", "image_url": {"url": image}},
+    ]},
+    {"role": "assistant", "content": "Which details should I inspect?"},
+    {"role": "user", "content": "The package seal and corners."},
+]
+```
+
+Messages support `system`, `user`, `assistant`, and `tool` roles with string
+content or text/image block arrays. Image blocks may also use
+`{"type": "image", "image": image}`. Only inline images are accepted: filesystem
+paths, `file://`, and remote URLs are rejected. A request may contain at most
+10 images across attachments and messages, each at most 10 MiB decoded. The
+HTTP body limit below still applies; base64 adds roughly one third to file size.
+Set `--max-request-bytes` explicitly if your images need a larger request body.
+
+Kanana's native processor supplies image patches and text tokens to its vision
+and text encoders; candidate descriptions remain text. Existing scoring,
+candidate caching, response fields, and token accounting are reused. Changing
+image bytes changes the query cache key; repeated identical requests can hit
+the cache. The model's combined text/image token limit still applies. Native
+truncation preserves images and can reject a request when protected content
+alone exceeds that limit.
+
+Other backends return 422 for images or explicit message histories. Audio,
+video, and image candidates are not supported. `--explain` validates structure
+and compiles without opening images or loading weights; it does not verify
+image decoding or full-checkpoint inference. Playground has no image upload
+control yet; use the API, Python, or CLI for this branch's multimodal requests.
+
 ## Limits and responses
 
 The POST endpoint applies these defaults per server process:
