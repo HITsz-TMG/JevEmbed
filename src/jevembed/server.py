@@ -112,6 +112,10 @@ def create_app(client, *, enable_debug=False, enable_playground=False, limits=No
         from fastapi.staticfiles import StaticFiles
         from .games import advance_game, new_game
 
+        @app.get("/playground/api/config", include_in_schema=False)
+        def playground_config():
+            return {"max_request_bytes": limits.max_body_bytes}
+
         @app.get("/playground/api/games/new", include_in_schema=False)
         def game_new(kind: str = "dino", seed: int = 0):
             return new_game(kind, seed)

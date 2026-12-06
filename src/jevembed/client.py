@@ -7,11 +7,14 @@ import math
 import threading
 import time
 
-from .backends import (ClefGemmaDecisionBackend, GemmaTypedDecisionBackend, HTTPEmbeddingBackend,
+from .backends import (ClefGemmaDecisionBackend, GemmaTypedDecisionBackend, GemmaMultimodalBackend,
+                       HTTPEmbeddingBackend, HTTPDecisionBackend,
                        JevaDecisionBackend, KananaDecideBackend,
                        PairedProjectionBackend, SentenceTransformersBackend)
 from .backends.embeddinggemma_decision import compile_clef_request, compile_gemma_request
 from .backends.kanana_decide import compile_kanana_request
+from .backends.gemma_multimodal import compile_multimodal_gemma_request
+from .backends.http_decision import compile_http_decision_request
 from .backends.clm_qwen35 import compile_clm_request
 from .backends.jeva_decide import compile_jeva_request
 from .cache import EmbeddingCache
@@ -20,6 +23,7 @@ from .config import ModelConfig
 from .errors import BackendError, ValidationError
 from .prompts import PromptAdapter
 from .schemas import validate_request
+from .media import has_media, validate_capabilities
 from .scoring import normalize_vectors, score_plan
 from .serialization import SERIALIZATION_VERSION
 
@@ -56,6 +60,8 @@ class JevEmbed:
                 backend = PairedProjectionBackend(config=config)
             elif config.backend == "kanana_decide":
                 backend = KananaDecideBackend(config=config)
+            elif config.backend == "gemma_multimodal":
+                backend = GemmaMultimodalBackend(config=config)
             elif config.backend == "jeva_decide":
                 backend = JevaDecisionBackend(config=config)
             elif config.backend == "gemma_typed_decision":
@@ -64,6 +70,8 @@ class JevEmbed:
                 backend = ClefGemmaDecisionBackend(config=config)
             elif config.backend == "http":
                 backend = HTTPEmbeddingBackend(config)
+            elif config.backend == "http_decision":
+                backend = HTTPDecisionBackend(config=config)
             else:
                 raise ValidationError("custom backend must be supplied")
         backend_config = getattr(backend, "config", None)
@@ -81,15 +89,26 @@ class JevEmbed:
 
     def models(self):
         return [{"id": model, "aliases": [a for a, m in self._aliases.items() if m == model and a != model]}
-                for model in self._models]
+                | {"input_capabilities": dict(getattr(entry.backend, "input_capabilities", {}))}
+                for model, entry in self._models.items()]
 
     def _prepare(self, request):
         name = validate_request(request, self.default_model)
         if name not in self._aliases:
             raise ValidationError(f"Unknown model: {name}")
         entry = self._models[self._aliases[name]]
+        capabilities = getattr(entry.backend, "input_capabilities", {})
+        if has_media(request) and not capabilities.get("images"):
+            raise ValidationError(f"Model {entry.config.model_id} does not support images or message states")
+        if request.get("state_format") == "messages" and not capabilities.get("messages"):
+            raise ValidationError(f"Model {entry.config.model_id} does not support message states")
+        validate_capabilities(request, capabilities)
         if entry.config.backend == "kanana_decide":
             plans = compile_kanana_request(request, entry.config.prompts)
+        elif entry.config.backend == "gemma_multimodal":
+            plans = compile_multimodal_gemma_request(request, entry.config.prompts)
+        elif entry.config.backend == "http_decision":
+            plans = compile_http_decision_request(request, entry.config.prompts)
         elif entry.config.backend == "jeva_decide":
             plans = compile_jeva_request(request, entry.config.prompts)
         elif entry.config.backend == "gemma_typed_decision":
@@ -108,8 +127,12 @@ class JevEmbed:
         if entry.config.prompts.version == "clm-qwen35-chat-options-v1":
             diagnostics.update(renderer="qwen3.5_chat_options", state_and_candidates_encoded_separately=True,
                                answer_position_pooling=True)
-        if entry.config.backend in ("jeva_decide", "gemma_typed_decision", "clef_gemma_decision"):
-            if entry.config.backend == "gemma_typed_decision":
+        if entry.config.backend in ("jeva_decide", "gemma_typed_decision", "clef_gemma_decision", "gemma_multimodal", "http_decision"):
+            if entry.config.backend == "http_decision":
+                renderer = "remote_native_decision_api"
+            elif entry.config.backend == "gemma_multimodal":
+                renderer = "native_multimodal_joint_state_question_option_spans"
+            elif entry.config.backend == "gemma_typed_decision":
                 renderer = "separate_state_question_option_pooling"
             elif entry.config.backend == "clef_gemma_decision":
                 renderer = "single_sequence_question_option_span_pooling"
@@ -136,8 +159,12 @@ class JevEmbed:
     def evaluate(self, request):
         return self._evaluate(request, include_trace=False)
 
-    def system_one(self, *, state, questions, model=None):
+    def system_one(self, *, state, questions, model=None, state_format=None, images=None):
         request = {"state": state, "questions": questions}
+        if state_format is not None:
+            request["state_format"] = state_format
+        if images is not None:
+            request["images"] = images
         if model is not None:
             request["model"] = model
         return self.evaluate(request)
@@ -158,7 +185,7 @@ class JevEmbed:
         started = time.perf_counter()
         entry, plans = self._prepare(request)
         cfg = entry.config
-        if cfg.backend in ("jeva_decide", "gemma_typed_decision", "clef_gemma_decision"):
+        if cfg.backend in ("jeva_decide", "gemma_typed_decision", "clef_gemma_decision", "gemma_multimodal", "http_decision"):
             return self._evaluate_native_decision(request, entry, plans, include_trace, started)
         unique = list(dict.fromkeys(item for plan in plans for item in plan.inputs))
         vectors, sources, batches = {}, [], []

@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
   <title>Playground · JevEmbed</title>
-  <link rel="stylesheet" href="./style.css?v=20261001-composer4">
+  <link rel="stylesheet" href="./style.css?v=20261206-images">
   <link rel="stylesheet" href="./games.css?v=20261001-composer4">
   <link rel="stylesheet" href="./composer.css?v=20261003-composer9">
-  <script type="module" src="./app.js?v=20261003-composer8"></script>
+  <script type="module" src="./app.js?v=20261206-images"></script>
 </head>
 <body>
   <div id="app-shell" class="app-shell">
@@ -42,6 +42,17 @@
             <p id="model-message" class="field-message" role="status"></p>
             <div id="compare-model-wrap" class="field compare-model" hidden><label for="compare-model">Model B</label><div class="select-wrap"><select id="compare-model" aria-describedby="model-message"><option value="">Loading models…</option></select></div></div>
             <div class="field state-field"><div class="label-line"><label for="state">State</label><label class="small-check"><input id="json-state" type="checkbox"><span>JSON</span></label></div><textarea id="state" rows="4" spellcheck="true"></textarea><p class="helper">The message or situation the model will read.</p></div>
+            <div id="image-upload" class="field image-upload" hidden>
+              <div class="label-line"><label for="image-files">Images <span id="image-count" class="image-count"></span></label><button id="image-clear" class="image-clear" type="button" hidden>Clear images</button></div>
+              <div id="image-drop" class="image-drop">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg>
+                <span>Drop images here or <button id="image-browse" class="image-browse" type="button">choose files</button></span>
+                <small id="image-hint">PNG, JPEG or WebP</small>
+                <input id="image-files" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+              </div>
+              <p id="image-message" class="helper" role="status" aria-live="polite"></p>
+              <ol id="image-previews" class="image-previews" aria-label="Selected images"></ol>
+            </div>
             <div class="field"><label for="instructions">Question</label><textarea id="instructions" rows="2" spellcheck="true"></textarea></div>
             <div class="field"><div class="label-line"><label id="criteria-label" for="criteria">Choices</label><label class="small-check" id="advanced-wrap"><input id="advanced" type="checkbox"><span>JSON criteria</span></label></div><textarea id="criteria" rows="3" spellcheck="true"></textarea><p id="criteria-hint" class="helper">One per line: label or label: description</p></div>
 

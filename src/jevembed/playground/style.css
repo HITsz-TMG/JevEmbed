@@ -128,6 +128,25 @@ body { min-width: 320px; margin: 0; background: #f7f8fa; }
 .field-message:empty { display: none; }
 .field-message:not(:empty) { margin: -8px 0 12px; }
 .label-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.image-count { margin-left: 5px; color: var(--muted); font-size: 11px; font-weight: 400; }
+.image-drop { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 12px; border: 1px dashed #bac9e5; border-radius: 12px; color: #53627e; background: #f6f8fe; text-align: center; font-size: 12px; transition: background .15s, border-color .15s; }
+.image-drop > svg { width: 25px; height: 25px; color: #648cf2; margin-bottom: 2px; }
+.image-drop small { color: var(--muted); font-size: 11px; }
+.image-drop.is-dragover { border-color: #648cf2; background: #eaf0ff; }
+.image-drop.is-disabled { opacity: .65; }
+.image-browse, .image-clear { padding: 0; border: 0; background: none; color: #3855a2; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.image-browse { text-decoration: underline; text-underline-offset: 3px; }
+.image-clear { padding: 4px 0 7px 8px; }
+.image-browse:disabled, .image-clear:disabled { cursor: not-allowed; color: #858a95; }
+.image-browse:focus-visible, .image-clear:focus-visible, .image-previews button:focus-visible { outline: 2px solid #648cf2; outline-offset: 3px; }
+.image-previews { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 9px; list-style: none; padding: 0; margin: 10px 0 0; }
+.image-previews:empty { display: none; }
+.image-previews li { position: relative; min-width: 0; border: 1px solid #e3e6ed; border-radius: 10px; overflow: hidden; background: #fafbfe; }
+.image-previews img { display: block; width: 100%; height: 80px; object-fit: contain; background: #edf0f6; }
+.image-previews li > span { display: block; padding: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #536078; font-size: 10px; }
+.image-previews button { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; padding: 0; border: 1px solid #d8dfed; border-radius: 8px; color: #9b304a; background: #fff; box-shadow: 0 1px 5px #1825441a; font: 20px/1 Arial, sans-serif; cursor: pointer; }
+.image-previews button:disabled { opacity: .5; cursor: not-allowed; }
+.image-upload .error { color: #b02a48; }
 .small-check { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; color: #727987; font-size: 11px; cursor: pointer; }
 .small-check input { margin: 0; accent-color: #5879d1; }
 .compare-model { margin: 0 0 14px; }
