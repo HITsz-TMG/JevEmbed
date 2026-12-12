@@ -7,23 +7,13 @@ import math
 import threading
 import time
 
-from .backends import (ClefGemmaDecisionBackend, GemmaTypedDecisionBackend, GemmaMultimodalBackend,
-                       HTTPEmbeddingBackend, HTTPDecisionBackend,
-                       JevaDecisionBackend, KananaDecideBackend,
-                       PairedProjectionBackend, SentenceTransformersBackend)
-from .backends.embeddinggemma_decision import compile_clef_request, compile_gemma_request
-from .backends.kanana_decide import compile_kanana_request
-from .backends.gemma_multimodal import compile_multimodal_gemma_request
-from .backends.http_decision import compile_http_decision_request
-from .backends.clm_qwen35 import compile_clm_request
-from .backends.jeva_decide import compile_jeva_request
+from .backends.registry import BackendSpec, backend_spec
 from .cache import EmbeddingCache
-from .compiler import compile_request
 from .config import ModelConfig
 from .errors import BackendError, ValidationError
 from .prompts import PromptAdapter
 from .schemas import validate_request
-from .media import has_media, validate_capabilities
+from .media import validate_capabilities
 from .scoring import normalize_vectors, score_plan
 from .serialization import SERIALIZATION_VERSION
 
@@ -33,6 +23,7 @@ class _Model:
     config: ModelConfig
     backend: object
     cache: EmbeddingCache
+    spec: BackendSpec
     lock: object = field(default_factory=threading.RLock)
     dimension: int | None = None
     cache_generation: int = 0
@@ -53,27 +44,9 @@ class JevEmbed:
         names = (config.model_id, *config.aliases, *aliases)
         if len(set(names)) != len(names) or any(name in self._aliases for name in names):
             raise ValidationError("Model IDs/aliases must be unique; create a new client to replace a model")
+        spec = backend_spec(config, backend)
         if backend is None:
-            if config.backend == "sentence_transformers":
-                backend = SentenceTransformersBackend(config=config)
-            elif config.backend == "paired_projection":
-                backend = PairedProjectionBackend(config=config)
-            elif config.backend == "kanana_decide":
-                backend = KananaDecideBackend(config=config)
-            elif config.backend == "gemma_multimodal":
-                backend = GemmaMultimodalBackend(config=config)
-            elif config.backend == "jeva_decide":
-                backend = JevaDecisionBackend(config=config)
-            elif config.backend == "gemma_typed_decision":
-                backend = GemmaTypedDecisionBackend(config=config)
-            elif config.backend == "clef_gemma_decision":
-                backend = ClefGemmaDecisionBackend(config=config)
-            elif config.backend == "http":
-                backend = HTTPEmbeddingBackend(config)
-            elif config.backend == "http_decision":
-                backend = HTTPDecisionBackend(config=config)
-            else:
-                raise ValidationError("custom backend must be supplied")
+            backend = spec.factory(config=config)
         backend_config = getattr(backend, "config", None)
         if backend_config is not None:
             supplied, registered = asdict(backend_config), asdict(config)
@@ -82,15 +55,26 @@ class JevEmbed:
                 registered.pop(key)
             if supplied != registered:
                 raise ValidationError("Backend and registered encoding configuration must match")
-        self._models[config.model_id] = _Model(config, backend, EmbeddingCache(config.cache_capacity))
+        self._models[config.model_id] = _Model(config, backend, EmbeddingCache(config.cache_capacity), spec)
         self._aliases.update({name: config.model_id for name in names})
         self.default_model = self.default_model or config.model_id
         return self
 
     def models(self):
-        return [{"id": model, "aliases": [a for a, m in self._aliases.items() if m == model and a != model]}
-                | {"input_capabilities": dict(getattr(entry.backend, "input_capabilities", {}))}
-                for model, entry in self._models.items()]
+        available = []
+        for model, entry in self._models.items():
+            try:
+                capabilities = dict(getattr(entry.backend, "input_capabilities", {}))
+            except (BackendError, ValidationError) as exc:
+                # A remote model's registry is optional metadata. Keep it visible
+                # with no advertised capabilities while the service is offline.
+                logging.getLogger(__name__).warning(
+                    "Could not discover input capabilities for model %s: %s", model, exc)
+                capabilities = {}
+            available.append({"id": model,
+                              "aliases": [a for a, m in self._aliases.items() if m == model and a != model],
+                              "input_capabilities": capabilities})
+        return available
 
     def _prepare(self, request):
         name = validate_request(request, self.default_model)
@@ -98,56 +82,21 @@ class JevEmbed:
             raise ValidationError(f"Unknown model: {name}")
         entry = self._models[self._aliases[name]]
         capabilities = getattr(entry.backend, "input_capabilities", {})
-        if has_media(request) and not capabilities.get("images"):
-            raise ValidationError(f"Model {entry.config.model_id} does not support images or message states")
-        if request.get("state_format") == "messages" and not capabilities.get("messages"):
-            raise ValidationError(f"Model {entry.config.model_id} does not support message states")
-        validate_capabilities(request, capabilities)
-        if entry.config.backend == "kanana_decide":
-            plans = compile_kanana_request(request, entry.config.prompts)
-        elif entry.config.backend == "gemma_multimodal":
-            plans = compile_multimodal_gemma_request(request, entry.config.prompts)
-        elif entry.config.backend == "http_decision":
-            plans = compile_http_decision_request(request, entry.config.prompts)
-        elif entry.config.backend == "jeva_decide":
-            plans = compile_jeva_request(request, entry.config.prompts)
-        elif entry.config.backend == "gemma_typed_decision":
-            plans = compile_gemma_request(request, entry.config.prompts)
-        elif entry.config.backend == "clef_gemma_decision":
-            plans = compile_clef_request(request, entry.config.prompts)
-        elif entry.config.prompts.version == "clm-qwen35-chat-options-v1":
-            plans = compile_clm_request(request, entry.config.prompts)
-        else:
-            plans = compile_request(request, entry.config.prompts)
+        validate_capabilities(request, capabilities, model_id=entry.config.model_id)
+        plans = entry.spec.compile(request, entry.config)
         return entry, plans
 
     def _explain(self, entry, plans):
         adapter = PromptAdapter(entry.config.prompts)
         diagnostics = adapter.diagnostics()
-        if entry.config.prompts.version == "clm-qwen35-chat-options-v1":
-            diagnostics.update(renderer="qwen3.5_chat_options", state_and_candidates_encoded_separately=True,
-                               answer_position_pooling=True)
-        if entry.config.backend in ("jeva_decide", "gemma_typed_decision", "clef_gemma_decision", "gemma_multimodal", "http_decision"):
-            if entry.config.backend == "http_decision":
-                renderer = "remote_native_decision_api"
-            elif entry.config.backend == "gemma_multimodal":
-                renderer = "native_multimodal_joint_state_question_option_spans"
-            elif entry.config.backend == "gemma_typed_decision":
-                renderer = "separate_state_question_option_pooling"
-            elif entry.config.backend == "clef_gemma_decision":
-                renderer = "single_sequence_question_option_span_pooling"
-            else:
-                renderer = "native_jeva_decision_api"
+        diagnostics.update(entry.spec.diagnostics(entry.config))
+        if entry.spec.native_decisions:
             return {"model": entry.config.model_id, "config": asdict(entry.config),
                     "serialization_version": SERIALIZATION_VERSION,
-                    "prompt_diagnostics": {**diagnostics, "renderer": renderer,
-                                           "vector_similarity_scoring": False},
+                    "prompt_diagnostics": diagnostics,
                     "tasks": [{"question_id": p.question_id, "path": p.path, "labels": p.labels,
                                "candidate_count": len(p.labels), "native_decision_head": True}
                               for p in plans]}
-        if entry.config.backend == "kanana_decide":
-            diagnostics.update(instruction_preserved=True, renderer="checkpoint_native",
-                               query_format="state/question JSON payload; native chat template applied at inference")
         return {"model": entry.config.model_id, "config": asdict(entry.config),
                 "serialization_version": SERIALIZATION_VERSION, "prompt_diagnostics": diagnostics,
                 "tasks": [{"question_id": p.question_id, "path": p.path, "labels": p.labels,
@@ -185,7 +134,7 @@ class JevEmbed:
         started = time.perf_counter()
         entry, plans = self._prepare(request)
         cfg = entry.config
-        if cfg.backend in ("jeva_decide", "gemma_typed_decision", "clef_gemma_decision", "gemma_multimodal", "http_decision"):
+        if entry.spec.native_decisions:
             return self._evaluate_native_decision(request, entry, plans, include_trace, started)
         unique = list(dict.fromkeys(item for plan in plans for item in plan.inputs))
         vectors, sources, batches = {}, [], []
@@ -194,9 +143,7 @@ class JevEmbed:
         # Built-in backends protect their own mutable state. Local encode calls
         # serialize inside SentenceTransformersBackend; HTTP calls may overlap.
         # Unknown custom backends retain whole-request serialization.
-        built_in = isinstance(entry.backend, (HTTPEmbeddingBackend, JevaDecisionBackend, GemmaTypedDecisionBackend,
-                                             ClefGemmaDecisionBackend, KananaDecideBackend,
-                                             PairedProjectionBackend, SentenceTransformersBackend))
+        built_in = entry.spec.owns_encoding_lock(entry.backend)
         with (nullcontext() if built_in else entry.lock):
             provenance = entry.backend.prepare() if hasattr(entry.backend, "prepare") else {}
             identity = hashlib.sha256(json.dumps(provenance, sort_keys=True).encode()).hexdigest()
@@ -272,6 +219,7 @@ class JevEmbed:
     def _evaluate_native_decision(self, request, entry, plans, include_trace, started):
         provenance = entry.backend.prepare()
         response, questions = entry.backend.evaluate(request, plans)
+        response = {**response, "model": entry.config.model_id}
         if not include_trace:
             return response
         trace = self._explain(entry, plans)

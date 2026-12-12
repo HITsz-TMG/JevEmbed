@@ -11,3 +11,5 @@ The reviewed Python package loads under a unique import namespace. Explicit `tru
 Use the same inline `images` array as Kanana: up to 10 PNG/JPEG/WebP data URIs, each at most 10 MiB decoded, with an 8192-token combined context limit. The HTTP request body has its own smaller default limit. All images enter the same native visual input; their order is preserved. `state_format: messages` is currently supported only by Kanana. Multimodal Gemma accepts text/JSON State plus the image attachments. Choice needs at least two candidates. The native CPU runtime uses float32; CUDA uses bfloat16.
 
 `overflow_policy: error` is required. The adapter checks native packs before inference, preventing the upstream pooled fallback and preserving every image and question. It returns a validation error if the state, image tokens, and candidate text cannot fit, instead of discarding input. This explicit joint variant also rejects oversized text instead of invoking the hybrid long-context member.
+
+For running Kanana and Multimodal Gemma in one webpage using separate dependency environments, follow the [A100 dual-model guide](a100-multimodal.md).

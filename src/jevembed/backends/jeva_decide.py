@@ -1,19 +1,18 @@
 """Bridge JevEmbed requests to Jeva's released set-aware decision head."""
 
 import importlib.metadata
-import threading
 from dataclasses import replace
 
-from ..compiler import compile_request
+from ..compiler import compile_native_request
 from ..errors import BackendError, ValidationError
 from ..scoring import decision_response
+from .base import LocalModelBackend
 from .runtime import resolve_device
 
 
 def compile_jeva_request(request, prompts):
-    plans = compile_request(request, prompts)
+    plans = compile_native_request(request, prompts, path="native_jeva")
     for plan, (question_id, question) in zip(plans, request["questions"].items(), strict=True):
-        plan.path = "native_jeva"
         instruction = plan.inputs[0].instruction
         if plan.kind == "noul" and "criteria" in question:
             for index, (label, item) in enumerate(zip(plan.labels, plan.inputs[1:], strict=True), start=1):
@@ -25,20 +24,11 @@ def compile_jeva_request(request, prompts):
     return plans
 
 
-class JevaDecisionBackend:
+class JevaDecisionBackend(LocalModelBackend):
     def __init__(self, *, config, model=None):
-        self.config = config
         if config.backend != "jeva_decide":
             raise ValidationError("JevaDecisionBackend requires backend=jeva_decide")
-        self._model = model
-        self._lock = threading.RLock()
-        self.metadata = {}
-
-    def prepare(self):
-        with self._lock:
-            if self._model is None:
-                self._load()
-            return self.metadata
+        super().__init__(config=config, model=model)
 
     def _load(self):
         cfg = self.config

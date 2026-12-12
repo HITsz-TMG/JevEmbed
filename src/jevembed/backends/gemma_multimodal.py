@@ -1,19 +1,16 @@
 """Pinned native joint decision head with EmbeddingGemma 2 visual inputs."""
 
-import base64
 import hashlib
 import importlib
 import importlib.util
-import io
-from pathlib import Path
 import sys
-import threading
 
-from ..compiler import compile_request
+from ..compiler import compile_native_request
 from ..errors import BackendError, ValidationError
-from ..media import image_source
+from ..media import image_capabilities, open_image_attachments
 from ..scoring import decision_response
-from .runtime import resolve_device_dtype
+from .base import LocalModelBackend
+from .runtime import resolve_device_dtype, resolve_snapshot
 
 CODE_REVISION = "f9074d686e0a324dd4832911c891af1cca654300"
 
@@ -22,24 +19,18 @@ def compile_multimodal_gemma_request(request, prompts):
     for question in request["questions"].values():
         if question["type"] == "choice" and len(question["criteria"]) < 2:
             raise ValidationError("Multimodal Gemma Choice requires at least two candidates")
-    plans = compile_request({**request, "state": ""}, prompts)
-    for plan in plans:
-        plan.path = "native_gemma_multimodal_joint"
-        if plan.kind == "noul":
-            plan.labels = ["false", "true"]
-    return plans
+    return compile_native_request(request, prompts, path="native_gemma_multimodal_joint",
+                                  native_state=True, noul_labels=("false", "true"))
 
 
-class GemmaMultimodalBackend:
+class GemmaMultimodalBackend(LocalModelBackend):
     """Use the published joint member, with all images in the same encoder pass.
 
     This explicit variant does not load the checkpoint's long-text bi member.
     Oversized inputs fail before inference; neither images nor text are dropped.
     """
 
-    input_capabilities = {"images": True, "messages": False, "max_images": 10,
-                          "max_image_bytes": 10 * 1024 * 1024,
-                          "image_mime_types": ["image/png", "image/jpeg", "image/webp"]}
+    input_capabilities = image_capabilities()
 
     def __init__(self, *, config):
         if config.backend != "gemma_multimodal":
@@ -52,22 +43,13 @@ class GemmaMultimodalBackend:
             raise ValidationError("Multimodal Gemma requires overflow_policy=error to preserve every image")
         if config.attention_implementation not in (None, "sdpa"):
             raise ValidationError("Multimodal Gemma uses its native SDPA implementation")
-        self.config = config
-        self._model = self._schema = self._capacity_error = None
-        self._lock = threading.RLock()
-        self.metadata = {}
-
-    def prepare(self):
-        with self._lock:
-            if self._model is None:
-                self._load()
-            return self.metadata
+        super().__init__(config=config)
+        self._schema = self._capacity_error = None
 
     def _load(self):
         try:
             import torch
             import transformers
-            from huggingface_hub import snapshot_download
         except ImportError as exc:
             raise BackendError("Install jevembed[gemma-multimodal] in a dedicated environment") from exc
         cfg = self.config
@@ -81,13 +63,9 @@ class GemmaMultimodalBackend:
         if cfg.expected_dimension not in (None, 768):
             raise ValidationError("Multimodal Gemma embeddings have dimension 768")
         try:
-            root = Path(cfg.model_name_or_path)
-            if not root.is_dir():
-                root = Path(snapshot_download(
-                    cfg.model_name_or_path, revision=cfg.revision, local_files_only=cfg.local_files_only,
-                    allow_patterns=["config.json", "gemma_decision/*.py", "joint/config.json",
-                                    "joint/head.safetensors", "joint/backbone/*"]))
-            root = root.resolve()
+            root = resolve_snapshot(cfg, allow_patterns=[
+                "config.json", "gemma_decision/*.py", "joint/config.json",
+                "joint/head.safetensors", "joint/backbone/*"])
             # Relative imports stay inside a unique package; do not change sys.path.
             package = "_jevembed_gemma_mm_" + hashlib.sha256(str(root).encode()).hexdigest()[:16]
             if package not in sys.modules:
@@ -122,31 +100,17 @@ class GemmaMultimodalBackend:
     def evaluate(self, request, plans):
         with self._lock:
             self.prepare()
-            from PIL import Image, UnidentifiedImageError
-            images = []
             try:
-                for source in request.get("images", []):
-                    uri = image_source(source)
-                    declared, encoded = uri.split(",", 1)
-                    with Image.open(io.BytesIO(base64.b64decode(encoded, validate=True))) as image:
-                        expected = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp"}
-                        if expected.get(image.format) != declared[5:].split(";", 1)[0]:
-                            raise ValidationError("Inline image format does not match its MIME type")
-                        images.append(image.convert("RGB"))
-                record = {"state": request["state"], "images": images,
-                          "questions": self._schema.render_external_questions(request["questions"])}
-                self._model.encoder.packs(record)
-                response = self._model.decide(record)
-                predictions = {qid: answer["probabilities"] for qid, answer in response["answers"].items()}
-                return decision_response(self.config, plans, predictions, response["usage"]["input_tokens"])
-            except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
-                raise ValidationError("Cannot decode inline image data") from exc
+                with open_image_attachments(request.get("images", [])) as images:
+                    record = {"state": request["state"], "images": images,
+                              "questions": self._schema.render_external_questions(request["questions"])}
+                    self._model.encoder.packs(record)
+                    response = self._model.decide(record)
+                    predictions = {qid: answer["probabilities"] for qid, answer in response["answers"].items()}
+                    return decision_response(self.config, plans, predictions, response["usage"]["input_tokens"])
             except self._capacity_error as exc:
                 raise ValidationError(f"Multimodal Gemma context exceeded: {exc}") from exc
             except ValidationError:
                 raise
             except Exception as exc:
                 raise BackendError(f"Multimodal Gemma inference failed: {exc}") from exc
-            finally:
-                for image in images:
-                    image.close()

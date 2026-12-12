@@ -8,9 +8,10 @@ import math
 from pathlib import Path
 import threading
 
-from ..compiler import compile_request
+from ..compiler import compile_native_request
 from ..errors import BackendError, ValidationError
 from ..scoring import decision_response
+from .base import LocalModelBackend
 from .runtime import resolve_device_dtype
 
 
@@ -19,17 +20,11 @@ def compile_gemma_request(request, prompts):
         criteria = question.get("criteria") or {}
         if question["type"] == "noul" and any(value not in (None, "") for value in criteria.values()):
             raise ValidationError("EmbeddingGemma Typed Decision does not support custom Noul criteria")
-    plans = compile_request(request, prompts)
-    for plan in plans:
-        plan.path = "native_gemma_typed_decision"
-    return plans
+    return compile_native_request(request, prompts, path="native_gemma_typed_decision")
 
 
 def compile_clef_request(request, prompts):
-    plans = compile_request(request, prompts)
-    for plan in plans:
-        plan.path = "native_clef_gemma_decision"
-    return plans
+    return compile_native_request(request, prompts, path="native_clef_gemma_decision")
 
 
 def _to_text(value):
@@ -38,22 +33,13 @@ def _to_text(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
-class GemmaTypedDecisionBackend:
+class GemmaTypedDecisionBackend(LocalModelBackend):
     """Run the upstream schema-conditioned state/question/option decision head."""
 
     def __init__(self, *, config, model=None):
-        self.config = config
         if config.backend != "gemma_typed_decision":
             raise ValidationError("GemmaTypedDecisionBackend requires backend=gemma_typed_decision")
-        self._model = model
-        self._lock = threading.RLock()
-        self.metadata = {}
-
-    def prepare(self):
-        with self._lock:
-            if self._model is None:
-                self._load()
-            return self.metadata
+        super().__init__(config=config, model=model)
 
     def _load(self):
         cfg = self.config

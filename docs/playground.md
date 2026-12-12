@@ -31,7 +31,7 @@ The built-in Kanana and Multimodal Gemma joint adapters accept up to 10 images p
 For two multimodal models with different dependency versions, run each in its own environment. For example, start the [Multimodal Gemma joint configuration](../configs/embeddinggemma-2-multimodal-joint.yaml) using `jevembed[gemma-multimodal,server]`:
 
 ```bash
-python -m jevembed --config configs/embeddinggemma-2-multimodal-joint.yaml --port 8013
+python -m jevembed --config configs/embeddinggemma-2-multimodal-joint.yaml --port 8013 --serve
 ```
 
 In the Kanana environment, install `jevembed[http,server]` in addition to its inference dependencies, then register the remote decision service alongside Kanana:
@@ -44,6 +44,8 @@ python -m jevembed \
 ```
 
 Open `http://127.0.0.1:8012/playground/#/compare`. The `http_decision` adapter discovers the remote model's image capabilities from its registry and forwards the complete decision request to `/v1/systemone`. Keep port 8013 bound to loopback on the same host; only forward the main webpage port through SSH.
+
+See the [A100 dual-model guide](a100-multimodal.md) for separate environments, cached weights, server commands, and SSH forwarding on the existing A100 account.
 
 Use **Compose workflow** at `/playground/#/compose` to build a recursive decision tree from Choice, Score, and Noul nodes. The root may be any of the three types. Every result branch can contain more nodes at any depth, and each node needs a unique question ID. The JSON view exports `version`, `model`, `state`, and the nested `root`; **Copy**, **Download**, and **Download JSON Schema** make the configuration reusable from application code. Running the workflow evaluates one active node at a time and follows only the branch selected by the model.
 

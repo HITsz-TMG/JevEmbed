@@ -14,6 +14,25 @@ class TaskPlan:
     legend: dict
 
 
+def compile_candidate_request(request, prompts):
+    """Compile shared candidate plans while a native renderer owns the state.
+
+    Image data and message histories must not be serialized as query text.
+    """
+    return compile_request({**request, "state": ""}, prompts)
+
+
+def compile_native_request(request, prompts, *, path, native_state=False, noul_labels=None):
+    """Build shared task metadata for a native decision head or remote service."""
+    compiler = compile_candidate_request if native_state else compile_request
+    plans = compiler(request, prompts)
+    for plan in plans:
+        plan.path = path
+        if plan.kind == "noul" and noul_labels is not None:
+            plan.labels = list(noul_labels)
+    return plans
+
+
 def compile_request(request, prompts):
     def formatted(value):
         text = serialize_for_mode(value, prompts.serialization_mode)

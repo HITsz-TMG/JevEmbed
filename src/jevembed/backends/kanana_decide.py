@@ -4,14 +4,13 @@ import hashlib
 import importlib
 import importlib.metadata
 import json
-from pathlib import Path
-import threading
 from dataclasses import replace
 
-from .base import EmbeddingBatch, EmbeddingInput
+from .base import EmbeddingBatch, EmbeddingInput, LocalModelBackend
 from ..config import ModelConfig
 from ..errors import BackendError, ValidationError
-from .runtime import resolve_device_dtype
+from ..media import image_capabilities
+from .runtime import resolve_device_dtype, resolve_snapshot
 
 
 def _compact(value):
@@ -25,11 +24,11 @@ def compile_kanana_request(request, prompts):
     This is deliberately independent of Transformers so --explain stays offline.
     Query text is a JSON transport payload, not a prompt sent to the encoder.
     """
-    from ..compiler import compile_request
+    from ..compiler import compile_candidate_request
 
     # Only candidates use the common text compiler. The native renderer owns
     # state formatting, including images; avoid rendering base64 as query text.
-    plans = compile_request({**request, "state": ""}, prompts)
+    plans = compile_candidate_request(request, prompts)
     for plan in plans:
         qid = plan.question_id
         if not qid:
@@ -47,16 +46,14 @@ def compile_kanana_request(request, prompts):
     return plans
 
 
-class KananaDecideBackend:
+class KananaDecideBackend(LocalModelBackend):
     """Load one pinned snapshot, including its processor and native renderer.
 
     The upstream embed_messages method performs last-token pooling and L2
     normalization, one input at a time. JevEmbed owns the embedding cache.
     """
 
-    input_capabilities = {"images": True, "messages": True, "max_images": 10,
-                          "max_image_bytes": 10 * 1024 * 1024,
-                          "image_mime_types": ["image/png", "image/jpeg", "image/webp"]}
+    input_capabilities = image_capabilities(messages=True)
 
     def __init__(self, model_name_or_path=None, *, config=None, **options):
         self.config = config or ModelConfig(backend="kanana_decide",
@@ -69,15 +66,9 @@ class KananaDecideBackend:
             raise ValidationError("Kanana requires explicit trust_remote_code=true")
         if self.config.code_revision and self.config.code_revision != self.config.revision:
             raise ValidationError("Kanana code_revision must match the snapshot revision")
-        self._lock = threading.RLock()
-        self._model = self._reference = self._processor = None
+        super().__init__(config=self.config)
+        self._reference = self._processor = None
         self._limit = None
-        self.metadata = {}
-
-    def prepare(self):
-        with self._lock:
-            self._load()
-            return self.metadata
 
     def _load(self):
         if self._model is not None:
@@ -85,18 +76,12 @@ class KananaDecideBackend:
         try:
             import torch
             from transformers import AutoModel
-            from huggingface_hub import snapshot_download
         except ImportError as exc:
             raise BackendError("Install jevembed[kanana] in a separate environment; see docs/compatibility.md#decision-model-runtimes") from exc
         cfg = self.config
         device, dtype, torch_dtype = resolve_device_dtype(cfg, torch)
-        root = Path(cfg.model_name_or_path)
         try:
-            if not root.is_dir():
-                root = Path(snapshot_download(
-                    cfg.model_name_or_path, revision=cfg.revision, local_files_only=cfg.local_files_only,
-                    allow_patterns=["*.json", "*.py", "*.jinja", "*.safetensors"]))
-            root = root.resolve()
+            root = resolve_snapshot(cfg, allow_patterns=["*.json", "*.py", "*.jinja", "*.safetensors"])
             kwargs = {"trust_remote_code": cfg.trust_remote_code, "local_files_only": True,
                       "dtype": torch_dtype}
             if cfg.attention_implementation:

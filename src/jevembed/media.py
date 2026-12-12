@@ -1,13 +1,21 @@
-"""JSON-only image and message validation; no model imports or external I/O."""
+"""Shared image/message validation and optional decoding; no model imports."""
 
 import base64
 import binascii
+from contextlib import contextmanager
 
 from .errors import ValidationError
 
 MAX_IMAGES = 10
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
-IMAGE_PREFIXES = ("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,")
+IMAGE_MIME_TYPES = ("image/png", "image/jpeg", "image/webp")
+IMAGE_PREFIXES = tuple(f"data:{mime};base64," for mime in IMAGE_MIME_TYPES)
+
+
+def image_capabilities(*, messages=False, max_images=MAX_IMAGES, max_image_bytes=MAX_IMAGE_BYTES):
+    """Create an independent declaration using the common image contract."""
+    return {"images": True, "messages": messages, "max_images": max_images,
+            "max_image_bytes": max_image_bytes, "image_mime_types": list(IMAGE_MIME_TYPES)}
 
 
 def image_source(value):
@@ -84,8 +92,12 @@ def has_media(request):
     return bool(request.get("images")) or request.get("state_format") == "messages"
 
 
-def validate_capabilities(request, capabilities):
+def validate_capabilities(request, capabilities, *, model_id="selected"):
     """Apply model-specific limits after the common inline-image validation."""
+    if has_media(request) and not capabilities.get("images"):
+        raise ValidationError(f"Model {model_id} does not support images or message states")
+    if request.get("state_format") == "messages" and not capabilities.get("messages"):
+        raise ValidationError(f"Model {model_id} does not support message states")
     sources = list(request.get("images", []))
     if request.get("state_format") == "messages":
         for message in request["state"]:
@@ -97,8 +109,36 @@ def validate_capabilities(request, capabilities):
         uri = image_source(source)
         prefix, encoded = uri.split(",", 1)
         mime = prefix[5:].split(";", 1)[0]
-        if mime not in capabilities.get("image_mime_types", ("image/png", "image/jpeg", "image/webp")):
+        if mime not in capabilities.get("image_mime_types", IMAGE_MIME_TYPES):
             raise ValidationError("Image format is unsupported by the selected model")
         size = len(encoded) // 4 * 3 - (len(encoded) - len(encoded.rstrip("=")))
         if size > capabilities.get("max_image_bytes", MAX_IMAGE_BYTES):
             raise ValidationError("Image size exceeds the selected model's limit")
+
+
+@contextmanager
+def open_image_attachments(sources):
+    """Decode ordered RGB attachments and release them on success or failure.
+
+    Pillow stays optional until a backend actually needs decoded images.
+    Native processors that accept data URIs can consume image_source() directly.
+    """
+    from PIL import Image, UnidentifiedImageError
+    import io
+
+    images = []
+    try:
+        try:
+            for source in sources:
+                declared, encoded = image_source(source).split(",", 1)
+                with Image.open(io.BytesIO(base64.b64decode(encoded, validate=True))) as image:
+                    expected = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp"}
+                    if expected.get(image.format) != declared[5:].split(";", 1)[0]:
+                        raise ValidationError("Inline image format does not match its MIME type")
+                    images.append(image.convert("RGB"))
+        except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+            raise ValidationError("Cannot decode inline image data") from exc
+        yield images
+    finally:
+        for image in images:
+            image.close()

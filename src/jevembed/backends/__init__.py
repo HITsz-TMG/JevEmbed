@@ -1,4 +1,4 @@
-from .base import EmbeddingBackend, EmbeddingBatch, EmbeddingInput
+from .base import DecisionBackend, EmbeddingBackend, EmbeddingBatch, EmbeddingInput
 from .http import HTTPEmbeddingBackend
 from .http_decision import HTTPDecisionBackend
 from .embeddinggemma_decision import ClefGemmaDecisionBackend, GemmaTypedDecisionBackend
@@ -8,7 +8,7 @@ from .jeva_decide import JevaDecisionBackend
 from .paired_projection import PairedProjectionBackend
 from .sentence_transformers import SentenceTransformersBackend
 
-__all__ = ["EmbeddingBackend", "EmbeddingBatch", "EmbeddingInput", "HTTPEmbeddingBackend",
+__all__ = ["DecisionBackend", "EmbeddingBackend", "EmbeddingBatch", "EmbeddingInput", "HTTPEmbeddingBackend",
            "HTTPDecisionBackend",
            "KananaDecideBackend", "GemmaMultimodalBackend", "JevaDecisionBackend", "GemmaTypedDecisionBackend", "ClefGemmaDecisionBackend",
            "PairedProjectionBackend", "SentenceTransformersBackend"]

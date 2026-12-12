@@ -82,3 +82,5 @@ client.clear_cache("kalm-embedding-v2.5")
 ```
 
 Custom backends implement `encode(list[EmbeddingInput]) -> EmbeddingBatch` and can be injected with `JevEmbed(backend=backend, model="my-model")`. Pass `confidence_estimator` to provide a custom confidence function. See the [backend contract](design.md#backend-contract) for the complete interface and the [runtime guide](runtime.md) for caching, token usage, and local weights.
+
+Native decision heads can instead opt into `native_decisions = True` and provide a request compiler, `prepare()`, and `evaluate(request, plans)`. Shared helpers handle task metadata, media validation, and response formatting; model adapters supply their own renderer and inference. See [shared runtime and model adapters](design.md#shared-runtime-and-model-adapters).
