@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {buildQuestion, buildCompositionConfig, buildCompositionRequest, flattenCompositionConfig, buildRequest, comparison, hardPrediction, preferredModelId, scoreSummary, simpleCriteriaText, trainingRecord} from "../../src/jevembed/playground/logic.mjs";
+import {canUploadImages, imageCapabilityState} from "../../src/jevembed/playground/images.mjs";
 import {executeWorkflow, layoutTree, moveNode, replaceNode, walkTree} from "../../src/jevembed/playground/composition.mjs";
 
 const draft = {model: "base", state: "A customer asks for a person", jsonState: false,
@@ -79,6 +80,24 @@ test("export keeps corrected Choice supervision separate from raw model predicti
     {model: "other", prediction: secondPrediction}]);
   assert.deepEqual(compared.answers, {decision: {choice: "human"}});
   assert.equal(trainingRecord(run, "human", "example-3", null).metadata.predictions.length, 1);
+});
+
+test("export retains image attachments for replay and multimodal evaluation", () => {
+  const request = buildRequest({...draft, images: ["data:image/png;base64,aGVsbG8="]});
+  const record = trainingRecord({request}, "human");
+  assert.deepEqual(record.request.images, ["data:image/png;base64,aGVsbG8="]);
+});
+
+test("unknown model capabilities remain retryable instead of appearing unsupported", () => {
+  const offline = {id: "gemma", input_capabilities: {}, input_capabilities_status: "unavailable"};
+  const imageModel = {id: "kanana", input_capabilities: {images: true}, input_capabilities_status: "available"};
+  const textModel = {id: "text", input_capabilities: {}, input_capabilities_status: "available"};
+  assert.equal(imageCapabilityState(offline), "unknown");
+  assert.equal(imageCapabilityState(imageModel), "supported");
+  assert.equal(imageCapabilityState(textModel), "unsupported");
+  assert.equal(canUploadImages([offline]), true);
+  assert.equal(canUploadImages([imageModel, offline]), true);
+  assert.equal(canUploadImages([imageModel, textModel]), false);
 });
 
 test("Score and Noul exports preserve original numeric predictions", () => {

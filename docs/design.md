@@ -181,6 +181,24 @@ The HTTP backend connects to a compatible `/v1/embeddings` endpoint with a confi
 
 Custom backends implement `encode(list[EmbeddingInput]) -> EmbeddingBatch` and can be injected with `JevEmbed(backend=backend, model="my-model")`. The backend renders each input and returns vectors with per-call token usage; JevEmbed retains deduplication, normalization, and scoring. Pass `confidence_estimator` to provide a custom confidence function. Custom Python backends can integrate other runtimes or fixed vectors for tests.
 
+### Shared runtime and model adapters
+
+The client uses `backends/registry.py` to construct backends, select their request compiler, and choose embedding scoring or native decisions. Each `BackendSpec` declares its factory, compiler, decision mode, and prompt diagnostics. Built-in encoding concurrency is enabled only for instances of the registered implementation; injected implementations retain request serialization. Add a built-in backend's specification here and its accepted configuration in `ModelConfig`; the client needs no model-name branches.
+
+The common layers own the following work:
+
+| Shared code | Responsibility |
+| --- | --- |
+| `media.py` | Image capability declarations, data URI/message validation, model limits, optional RGB decoding, and image cleanup |
+| `compiler.py` | Candidate task plans and native decision metadata; omit state text when the native renderer owns images/messages |
+| `backends/base.py` | Embedding/decision contracts and synchronized lazy model loading |
+| `backends/runtime.py` | Device/dtype selection and local or pinned Hub snapshot resolution |
+| `client.py`, `scoring.py` | Common orchestration, embedding caches, scoring, native probability validation, response formatting, and traces |
+
+Kanana's adapter retains its native message rendering, image-preserving truncation, and vector encoder. Multimodal Gemma retains its joint visual/text input, schema head, and capacity checks. Both use the shared lifecycle and media contract. Kanana passes validated data URIs to its native processor; backends that require Pillow images use `open_image_attachments()`, which closes every decoded image even when decoding or inference fails. The HTTP decision adapter forwards requests to a separate runtime through the same request/result contract.
+
+Custom native decision backends can declare `native_decisions = True`, provide `compile_request(request, prompts)`, and implement `prepare()` plus `evaluate(request, plans) -> (response, diagnostics)`. Optional `input_capabilities` and `prompt_diagnostics` describe their inputs and renderer. Use `compile_native_request()` for common task metadata and `decision_response()` to validate and format the native probabilities. No client or built-in registry edits are needed for an injected `backend="custom"` implementation. Native backends own synchronization during evaluation.
+
 ## Models, prompts, and loading
 
 The delivered configurations are KaLM v2.5, Qwen3-Embedding 0.6B/4B/8B, multilingual E5 large instruct, and CLM v0.1-8B. Their repository IDs, dimensions, pooling, and limits are listed in the [README](../README.md#model-list). Changing the model does not require rewriting business questions or criteria.

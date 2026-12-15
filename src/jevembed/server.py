@@ -77,7 +77,7 @@ def create_app(client, *, enable_debug=False, enable_playground=False, limits=No
                                  else 2 for question in body["questions"].values())
             if minimum_inputs > limits.max_embedding_inputs:
                 raise HTTPException(413, detail=f"Request exceeds {limits.max_embedding_inputs} embedding inputs")
-            _, plans = client._prepare(body)
+            _, plans = await run_in_threadpool(client._prepare, body)
         except RecursionError as exc:
             raise ValidationError("Request JSON is too deeply nested") from exc
         if sum(len(plan.inputs) for plan in plans) > limits.max_embedding_inputs:
@@ -111,6 +111,10 @@ def create_app(client, *, enable_debug=False, enable_playground=False, limits=No
         from fastapi.responses import RedirectResponse
         from fastapi.staticfiles import StaticFiles
         from .games import advance_game, new_game
+
+        @app.get("/playground/api/config", include_in_schema=False)
+        def playground_config():
+            return {"max_request_bytes": limits.max_body_bytes}
 
         @app.get("/playground/api/games/new", include_in_schema=False)
         def game_new(kind: str = "dino", seed: int = 0):

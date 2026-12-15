@@ -52,6 +52,13 @@ response = client.system_one(
 )
 ```
 
+For image-capable models, `system_one()` also accepts `images=[data_uri, ...]`.
+Kanana additionally accepts `state_format="messages"`; Multimodal Gemma joint
+accepts text/JSON State plus multiple image attachments. `client.models()` exposes
+each backend's declared `input_capabilities`. `evaluate()` and `evaluate_with_trace()` accept these
+fields in their request dictionaries. Images must be inline PNG/JPEG/WebP data
+URIs; see the [complete image and message examples](http.md#image-and-message-requests-kanana).
+
 ## Inspect inputs and traces
 
 `explain()` compiles and renders inputs without loading model weights. `evaluate_with_trace()` runs inference and returns both the standard response and diagnostics:
@@ -75,3 +82,5 @@ client.clear_cache("kalm-embedding-v2.5")
 ```
 
 Custom backends implement `encode(list[EmbeddingInput]) -> EmbeddingBatch` and can be injected with `JevEmbed(backend=backend, model="my-model")`. Pass `confidence_estimator` to provide a custom confidence function. See the [backend contract](design.md#backend-contract) for the complete interface and the [runtime guide](runtime.md) for caching, token usage, and local weights.
+
+Native decision heads can instead opt into `native_decisions = True` and provide a request compiler, `prepare()`, and `evaluate(request, plans)`. Shared helpers handle task metadata, media validation, and response formatting; model adapters supply their own renderer and inference. See [shared runtime and model adapters](design.md#shared-runtime-and-model-adapters).

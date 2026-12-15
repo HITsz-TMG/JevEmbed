@@ -1,5 +1,6 @@
 from .errors import ValidationError
 from .serialization import validate_json
+from .media import validate_media
 
 
 def _content(value, path):
@@ -9,14 +10,15 @@ def _content(value, path):
 
 def validate_request(request, default_model=None):
     validate_json(request)
-    if not isinstance(request, dict) or set(request) - {"model", "state", "questions"}:
-        raise ValidationError("Request must contain only model, state, questions")
+    if not isinstance(request, dict) or set(request) - {"model", "state", "questions", "state_format", "images"}:
+        raise ValidationError("Request must contain only model, state, questions, state_format, images")
     model = request.get("model", default_model)
     if not isinstance(model, str) or not model:
         raise ValidationError("model is required")
     if "state" not in request:
         raise ValidationError("state is required")
     _content(request["state"], "state")
+    validate_media(request)
     questions = request.get("questions")
     if not isinstance(questions, dict) or not questions:
         raise ValidationError("questions must be a nonempty object")

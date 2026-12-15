@@ -1,0 +1,18 @@
+model_id: embeddinggemma-2-multimodal-joint
+backend: gemma_multimodal
+model_name_or_path: Danny-Dasilva/embeddinggemma-2-multimodal-typed-decision
+revision: f9074d686e0a324dd4832911c891af1cca654300
+code_revision: f9074d686e0a324dd4832911c891af1cca654300
+trust_remote_code: true
+device: auto
+dtype: auto
+expected_dimension: 768
+max_input_tokens: 8192
+overflow_policy: error
+prompts:
+  noul_input_mapping: binary_candidates
+  noul_true_fallback: "Yes. This is true: {instruction}"
+  noul_false_fallback: "No. This is false: {instruction}"
+  version: gemma2-multimodal-joint-v1
+scoring:
+  calibration_status: upstream_checkpoint

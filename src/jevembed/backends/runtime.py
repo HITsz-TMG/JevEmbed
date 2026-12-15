@@ -3,6 +3,20 @@
 from ..errors import BackendError, ValidationError
 
 
+def resolve_snapshot(config, *, allow_patterns=None):
+    """Resolve a local model directory or download one configured snapshot."""
+    from pathlib import Path
+
+    root = Path(config.model_name_or_path)
+    if not root.is_dir():
+        from huggingface_hub import snapshot_download
+
+        root = Path(snapshot_download(config.model_name_or_path, revision=config.revision,
+                                      local_files_only=config.local_files_only,
+                                      allow_patterns=allow_patterns))
+    return root.resolve()
+
+
 def resolve_device(config, torch):
     device = ("cuda" if torch.cuda.is_available() else "cpu") if config.device == "auto" else config.device
     if device.startswith("cuda") and not torch.cuda.is_available():

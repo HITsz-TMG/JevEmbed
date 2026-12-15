@@ -7,6 +7,7 @@ from pathlib import Path
 
 from ..compiler import compile_request
 from ..errors import ValidationError
+from ..media import has_media
 from ..prompts import PromptAdapter
 from ..schemas import validate_request
 from ..serialization import serialize, validate_json
@@ -86,6 +87,8 @@ def iter_examples(path, config, *, digest=None):
                 raise ValidationError("group must be a nonempty string")
             request, answers = record.get("request"), record.get("answers")
             validate_request(request, config.model_id)
+            if has_media(request):
+                raise ValidationError("Text-only training does not accept image or message inputs")
             if not isinstance(answers, dict) or set(answers) != set(request["questions"]):
                 raise ValidationError("answers must match the request question IDs exactly")
             ids.add(rid)

@@ -1,0 +1,7 @@
+# Run embeddinggemma-2-multimodal-joint.yaml in its own environment on port 8013.
+# Register this proxy alongside Kanana to compare both in one Playground.
+model_id: embeddinggemma-2-multimodal-joint
+backend: http_decision
+model_name_or_path: embeddinggemma-2-multimodal-joint
+base_url: http://127.0.0.1:8013/v1
+timeout: 600

@@ -1,4 +1,5 @@
-import {PRESETS, buildQuestion, buildRequest, comparison, hardPrediction, labelsForQuestion, preferredModelId, scoreSummary, simpleCriteriaText, trainingRecord} from "./logic.mjs?v=20261003-composer8";
+import {PRESETS, buildQuestion, buildRequest, comparison, hardPrediction, labelsForQuestion, preferredModelId, scoreSummary, simpleCriteriaText, trainingRecord} from "./logic.mjs?v=20261206-images";
+import {initImageUpload} from "./images.mjs?v=20261214-capability-refresh";
 import {initGames} from "./games.js?v=20261001-composer4";
 import {initComposer} from "./composer.js?v=20261003-composer8";
 
@@ -6,6 +7,7 @@ const $ = id => document.getElementById(id);
 const ui = {
   appShell: $("app-shell"), navToggle: $("nav-toggle"), moduleList: $("module-list"),
   form: $("playground-form"), preset: $("preset"), model: $("model"), modelMessage: $("model-message"),
+  modelsRetry: $("models-retry"),
   state: $("state"), jsonState: $("json-state"), instructions: $("instructions"),
   criteria: $("criteria"), criteriaLabel: $("criteria-label"), criteriaHint: $("criteria-hint"),
   advanced: $("advanced"), advancedWrap: $("advanced-wrap"),
@@ -47,12 +49,24 @@ const pages = {playground: null, compare: null};
 let routeInitialized = false;
 let modelLoadError = null;
 let modelCount = 0;
+let availableModels = [];
+let maxRequestBytes = 2 * 1024 * 1024;
+let imageBusy = false;
 let modelsLoaded = false;
+let modelsRefreshing = false;
 const comboboxes = new Map();
 const games = initGames();
 let openCombobox = null;
 let lastPointerPosition = null;
 const composer = initComposer(document.getElementById("composer-root"));
+const imageUpload = initImageUpload({onChange: updateStaleness, onBusy(value) {
+  imageBusy = value;
+  ui.run.disabled = Boolean(controller) || value || !ui.model.value || (isCompare() && modelCount < 2);
+}});
+
+function updateImageModels() {
+  imageUpload.configure(availableModels, isCompare() ? [ui.model.value, ui.compareModel.value] : [ui.model.value], maxRequestBytes);
+}
 
 function routeFromHash() { return location.hash === "#/compare" ? "compare" :
   location.hash === "#/compose" ? "compose" : location.hash === "#/games" ? "games" : "playground"; }
@@ -146,6 +160,7 @@ function snapshot() {
     preset: ui.preset.value, model: ui.model.value, compareModel: ui.compareModel.value,
     state: ui.state.value, jsonState: ui.jsonState.checked, instructions: ui.instructions.value,
     criteria: ui.criteria.value, advanced: ui.advanced.checked,
+    images: imageUpload.snapshot(),
     currentRun, previousRun, secondRun, secondError, lastCompareModel, resultView,
     correction: ui.correct.value, correctionOpen: document.querySelector(".correction").open,
     status: ui.status.textContent, statusError: ui.status.classList.contains("error"),
@@ -171,6 +186,8 @@ function restore(page) {
   ui.instructions.value = data.instructions;
   ui.criteria.value = data.criteria;
   ui.advanced.checked = data.advanced;
+  imageUpload.restore(data.images || []);
+  updateImageModels();
   currentRun = data.currentRun;
   previousRun = data.previousRun;
   secondRun = data.secondRun;
@@ -432,7 +449,14 @@ function updateModelMessage() {
   else if (modelLoadError) ui.modelMessage.textContent = modelLoadError;
   else if (!modelCount) ui.modelMessage.textContent = "Start the server with a registered model to use the playground.";
   else if (isCompare() && modelCount < 2) ui.modelMessage.textContent = "Compare models needs two available models. Add another model to enable comparison.";
+  else if (availableModels.some(model => model.input_capabilities_status === "unavailable")) {
+    const unavailable = availableModels.filter(model => model.input_capabilities_status === "unavailable").map(model => model.id);
+    ui.modelMessage.textContent = `Capability discovery is temporarily unavailable for ${unavailable.join(", ")}. Image support is unknown; refresh after the service recovers.`;
+  }
   else ui.modelMessage.textContent = "";
+  ui.modelsRetry.hidden = !modelLoadError && !availableModels.some(model => model.input_capabilities_status === "unavailable");
+  ui.modelsRetry.disabled = modelsRefreshing || Boolean(controller);
+  ui.modelsRetry.textContent = modelsRefreshing ? "Refreshing…" : "Refresh model status";
 }
 
 function presetType() { return PRESETS[ui.preset.value].type; }
@@ -463,10 +487,15 @@ function setPreset(key) {
 function draft(model = ui.model.value) {
   return {model, state: ui.state.value, jsonState: ui.jsonState.checked,
     type: presetType(), instructions: ui.instructions.value,
-    criteria: ui.criteria.value, advanced: ui.advanced.checked};
+    criteria: ui.criteria.value, advanced: ui.advanced.checked, images: imageUpload.images};
 }
 
-function currentRequest() { return buildRequest(draft()); }
+function currentRequest() {
+  const request = buildRequest(draft());
+  imageUpload.validate(request);
+  if (isCompare()) imageUpload.validate({...request, model: ui.compareModel.value});
+  return request;
+}
 
 function updateStaleness() {
   if (!currentRun) return;
@@ -481,11 +510,13 @@ function setRunning(running) {
   if (running) closeCombobox();
   if (running) cancelAnimations();
   for (const control of ui.form.querySelectorAll("input,select,textarea,button")) control.disabled = running;
-  ui.run.disabled = running || !ui.model.value || (isCompare() && ui.model.options.length < 2);
+  ui.run.disabled = running || imageBusy || !ui.model.value || (isCompare() && ui.model.options.length < 2);
+  imageUpload.setLocked(running);
   ui.run.classList.toggle("is-running", running);
   ui.runLabel.textContent = running ? "Running…" : isCompare() ? "Compare models" : "Run example";
   ui.stop.disabled = !running;
   ui.stop.hidden = !running;
+  ui.modelsRetry.disabled = running || modelsRefreshing;
   ui.results.setAttribute("aria-busy", String(running));
   ui.results.classList.toggle("is-busy", running);
   ui.results.classList.toggle("is-first-run", running && !currentRun);
@@ -743,11 +774,16 @@ function exportCorrection() {
 }
 
 async function loadModels() {
+  const hadModels = modelsLoaded;
+  modelsRefreshing = true;
+  ui.modelsRetry.disabled = true;
   try {
     const response = await fetch("/v1/models");
     if (!response.ok) throw new Error(`Could not load models (${response.status}).`);
     const body = await response.json();
     const models = Array.isArray(body.data) ? body.data.filter(entry => typeof entry.id === "string" && entry.id) : [];
+    modelLoadError = null;
+    availableModels = models;
     modelCount = models.length;
     const selectedModel = ui.model.value;
     const selectedCompareModel = ui.compareModel.value;
@@ -767,20 +803,34 @@ async function loadModels() {
     composer.setModels(models);
   } catch (error) {
     modelLoadError = error.message;
-    ui.model.replaceChildren(option("", "Models unavailable"));
-    ui.compareModel.replaceChildren(option("", "Models unavailable"));
-    games.setModels([]);
-    composer.setModels([], error.message);
+    if (!hadModels) {
+      availableModels = [];
+      modelCount = 0;
+      ui.model.replaceChildren(option("", "Models unavailable"));
+      ui.compareModel.replaceChildren(option("", "Models unavailable"));
+      games.setModels([]);
+      composer.setModels([], error.message);
+    }
   }
+  modelsRefreshing = false;
   modelsLoaded = true;
+  updateImageModels();
   updateModelMessage();
-  setRunning(false);
+  setRunning(Boolean(controller));
 }
 
 ui.preset.addEventListener("change", () => { setPreset(ui.preset.value); setStatus(""); });
 ui.advanced.addEventListener("change", convertCriteriaMode);
 for (const control of [ui.model, ui.state, ui.jsonState, ui.instructions, ui.criteria, ui.compareModel]) control.addEventListener("input", updateStaleness);
+for (const control of [ui.model, ui.compareModel]) control.addEventListener("input", updateImageModels);
+fetch("/playground/api/config").then(response => response.ok ? response.json() : null).then(config => {
+  if (Number.isSafeInteger(config?.max_request_bytes) && config.max_request_bytes > 0) {
+    maxRequestBytes = config.max_request_bytes;
+    updateImageModels();
+  }
+}).catch(() => {});
 ui.form.addEventListener("submit", run);
+ui.modelsRetry.addEventListener("click", loadModels);
 ui.stop.addEventListener("click", () => controller?.abort());
 ui.correct.addEventListener("change", () => { ui.export.disabled = !ui.correct.value; render(); });
 ui.visualView.addEventListener("click", () => setResultView("visual", true));

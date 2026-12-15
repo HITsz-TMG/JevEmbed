@@ -85,7 +85,7 @@ export function buildQuestion({type, instructions, criteria, advanced = false}) 
   return question;
 }
 
-export function buildRequest({model, state, jsonState, type, instructions, criteria, advanced}) {
+export function buildRequest({model, state, jsonState, type, instructions, criteria, advanced, images = []}) {
   if (!model) throw new Error("Choose a model.");
   let content = state;
   if (jsonState) {
@@ -94,8 +94,9 @@ export function buildRequest({model, state, jsonState, type, instructions, crite
     requireFiniteNumbers(content, "State");
     if (!isContent(content)) throw new Error("JSON state must be text, an object, or an array.");
   }
-  if (typeof content === "string" && !content.trim()) throw new Error("Add a state to evaluate.");
-  return {model, state: content, questions: {decision: buildQuestion({type, instructions, criteria, advanced})}};
+  if (typeof content === "string" && !content.trim() && !images.length) throw new Error("Add a state or images to evaluate.");
+  return {model, state: content, questions: {decision: buildQuestion({type, instructions, criteria, advanced})},
+    ...(images.length ? {images: [...images]} : {})};
 }
 
 export const COMPOSITION_LIMITS = {maxDepth: 128, maxNodes: 2048};
@@ -332,6 +333,7 @@ export function hardPrediction(answer) {
 export function comparison(previous, current) {
   if (!previous || !current || previous.request.model !== current.request.model ||
       JSON.stringify(previous.request.state) !== JSON.stringify(current.request.state) ||
+      JSON.stringify(previous.request.images) !== JSON.stringify(current.request.images) ||
       previous.request.questions.decision.type !== current.request.questions.decision.type) return null;
   const before = hardPrediction(previous.answer), after = hardPrediction(current.answer);
   const chance = (answer, label) => answer.type === "noul" ?
@@ -347,6 +349,7 @@ export function trainingRecord(run, correctedLabel, id = "playground-example", s
   const answer = question.type === "choice" ? {choice: correctedLabel} :
     question.type === "score" ? {level: Number(correctedLabel)} : {noul: correctedLabel === "true"};
   const record = {id, request: {state: run.request.state, questions: {decision: question}}, answers: {decision: answer}};
+  if (run.request.images?.length) record.request.images = [...run.request.images];
   const predictions = [run, secondRun].filter(Boolean).flatMap(result => {
     const prediction = result.response?.answers?.decision ?? result.answer;
     return prediction ? [{model: result.request.model, prediction: structuredClone(prediction)}] : [];
