@@ -19,6 +19,7 @@ class HTTPDecisionBackend:
     def __init__(self, *, config):
         self.config = config
         self._capabilities = None
+        self.input_capabilities_status = "unavailable"
         self._lock = threading.RLock()
         self.metadata = {"base_url": config.base_url, "remote_model": config.model_name_or_path}
 
@@ -60,6 +61,7 @@ class HTTPDecisionBackend:
                     if model is None:
                         raise BackendError("Configured decision model is absent from the remote model registry")
                     self._capabilities = dict(model.get("input_capabilities", {}))
+                    self.input_capabilities_status = "available"
                 except (AttributeError, KeyError, TypeError, ValueError) as exc:
                     raise BackendError("Remote decision returned invalid input capabilities") from exc
             return self._capabilities

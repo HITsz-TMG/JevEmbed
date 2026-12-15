@@ -6,6 +6,7 @@ from copy import deepcopy
 from dataclasses import replace
 import io
 import sys
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -277,12 +278,94 @@ def test_offline_remote_gemma_does_not_block_kanana_model_listing_or_use(monkeyp
     listed = {model["id"]: model for model in models.json()["data"]}
     assert set(listed) == {kanana_config.model_id, gemma_config.model_id}
     assert listed[gemma_config.model_id]["input_capabilities"] == {}
+    assert listed[gemma_config.model_id]["input_capabilities_status"] == "unavailable"
     assert listed[kanana_config.model_id]["input_capabilities"]["images"] is True
 
     body = {**request("choice"), "model": kanana_config.model_id}
     result = app.post("/v1/systemone", json=body)
     assert result.status_code == 200, result.text
     assert result.json()["answers"]["q"]["type"] == "choice"
+
+
+def test_gemma_capability_status_recovers_and_image_requests_resume(monkeypatch):
+    cfg = ModelConfig.load(ROOT / "configs/embeddinggemma-2-multimodal-remote.yaml")
+    backend = HTTPDecisionBackend(config=cfg)
+    online = False
+    calls = []
+
+    def remote(method, path, **kwargs):
+        calls.append((method, path, kwargs))
+        if path == "/models":
+            if not online:
+                raise BackendError("Remote decision service failed: ConnectError")
+            return {"data": [{"id": cfg.model_name_or_path, "input_capabilities": image_capabilities()}]}
+        return {"answers": {"q": {"type": "choice", "probabilities": {"a": 0.8, "b": 0.2}}},
+                "usage": {"input_tokens": 3, "output_tokens": 0}}
+
+    monkeypatch.setattr(backend, "_call", remote)
+    client = JevEmbed(config=cfg, backend=backend)
+    app = TestClient(create_app(client))
+    initially_offline = app.get("/v1/models").json()["data"][0]
+    assert initially_offline["input_capabilities"] == {}
+    assert initially_offline["input_capabilities_status"] == "unavailable"
+
+    online = True
+    body = {**request("choice"), "model": cfg.model_id}
+    body["images"] = [png("red"), png("blue")]
+    result = app.post("/v1/systemone", json=body)
+    assert result.status_code == 200, result.text
+    assert result.json()["answers"]["q"]["choice"] == "a"
+    assert calls[-1][1] == "/systemone"
+    assert calls[-1][2]["json"]["images"] == body["images"]
+
+    refreshed = app.get("/v1/models").json()["data"][0]
+    assert refreshed["input_capabilities_status"] == "available"
+    assert refreshed["input_capabilities"]["images"] is True
+
+
+def test_slow_remote_gemma_capability_lookup_does_not_block_kanana(monkeypatch):
+    from jevembed.backends.kanana_decide import KananaDecideBackend
+
+    kanana_config = replace(ModelConfig.load(ROOT / "configs/kanana-2-v-decide-3b-2611.yaml"),
+                            expected_dimension=2)
+    kanana = KananaDecideBackend(config=kanana_config)
+    monkeypatch.setattr(kanana, "encode", lambda items: EmbeddingBatch(
+        [[1.0, float(index + 1)] for index, _ in enumerate(items)], len(items), "test_tokens"))
+    monkeypatch.setattr(kanana, "prepare", lambda: {})
+    client = JevEmbed(config=kanana_config, backend=kanana)
+
+    gemma_config = ModelConfig.load(ROOT / "configs/embeddinggemma-2-multimodal-remote.yaml")
+    gemma = HTTPDecisionBackend(config=gemma_config)
+    lookup_started, release_lookup = threading.Event(), threading.Event()
+
+    def slow_remote(method, path, **kwargs):
+        if path == "/models":
+            lookup_started.set()
+            if not release_lookup.wait(5):
+                raise BackendError("Timed out waiting for test release")
+            return {"data": [{"id": gemma_config.model_name_or_path,
+                              "input_capabilities": image_capabilities()}]}
+        return {"answers": {"q": {"type": "choice", "probabilities": {"a": 0.8, "b": 0.2}}},
+                "usage": {"input_tokens": 3, "output_tokens": 0}}
+
+    monkeypatch.setattr(gemma, "_call", slow_remote)
+    client.register(gemma_config, backend=gemma)
+    app = TestClient(create_app(client))
+    gemma_body = {**request("choice"), "model": gemma_config.model_id}
+    kanana_body = {**request("choice"), "model": kanana_config.model_id}
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        remote_request = pool.submit(app.post, "/v1/systemone", json=gemma_body)
+        assert lookup_started.wait(2)
+        local_request = pool.submit(app.post, "/v1/systemone", json=kanana_body)
+        try:
+            local_result = local_request.result(timeout=2)
+        finally:
+            release_lookup.set()
+        remote_result = remote_request.result(timeout=5)
+
+    assert local_result.status_code == 200, local_result.text
+    assert remote_result.status_code == 200, remote_result.text
 
 
 @pytest.mark.parametrize("config_name", ["kanana-2-v-decide-3b-2611.yaml",

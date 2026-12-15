@@ -109,6 +109,8 @@ The generic recipe caps inputs at **1024 tokens** and truncates longer inputs. T
 
 Each JSONL row contains `id`, optional `group`, a standard Jev `request`, and `answers` keyed by the same question IDs. A request may contain multiple questions; each is one equally weighted training example. Optional `metadata` is ignored by training and may carry predictions from evaluated models.
 
+The current LoRA trainer accepts text-only requests. It rejects requests with image attachments or message input instead of dropping media during compilation or duplicate detection. Playground JSONL exports retain image attachments for replay and multimodal evaluation; remove the media before using those records with this text-only trainer.
+
 ```json
 {"id":"route-001","group":"conversation-001","request":{"state":"My parcel has not arrived.","questions":{"route":{"type":"choice","instructions":"Route the support request.","criteria":{"shipping":"Delivery or tracking","billing":"Invoices or payments"}}}},"answers":{"route":{"choice":"shipping"}}}
 ```

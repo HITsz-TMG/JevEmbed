@@ -77,7 +77,7 @@ def create_app(client, *, enable_debug=False, enable_playground=False, limits=No
                                  else 2 for question in body["questions"].values())
             if minimum_inputs > limits.max_embedding_inputs:
                 raise HTTPException(413, detail=f"Request exceeds {limits.max_embedding_inputs} embedding inputs")
-            _, plans = client._prepare(body)
+            _, plans = await run_in_threadpool(client._prepare, body)
         except RecursionError as exc:
             raise ValidationError("Request JSON is too deeply nested") from exc
         if sum(len(plan.inputs) for plan in plans) > limits.max_embedding_inputs:

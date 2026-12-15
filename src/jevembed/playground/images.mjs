@@ -1,4 +1,14 @@
 // Shared by Playground and Compare; limits come from the selected backends.
+export function imageCapabilityState(model) {
+  if (model?.input_capabilities_status === "unavailable") return "unknown";
+  return model?.input_capabilities?.images ? "supported" : "unsupported";
+}
+
+export function canUploadImages(models) {
+  const states = models.map(imageCapabilityState);
+  return states.length > 0 && states.every(state => state !== "unsupported");
+}
+
 export function initImageUpload({onChange, onBusy}) {
   const $ = id => document.getElementById(id);
   const section = $("image-upload"), input = $("image-files"), drop = $("image-drop");
@@ -8,12 +18,14 @@ export function initImageUpload({onChange, onBusy}) {
   let maxBody = 2 * 1024 * 1024;
   const supported = () => selected.map(id => models.find(m => m.id === id)).filter(Boolean);
   const caps = () => supported().map(m => m.input_capabilities || {});
+  const capabilityUnknown = () => supported().filter(m => imageCapabilityState(m) === "unknown");
+  const canChooseImages = () => canUploadImages(supported());
   const maxImages = () => Math.min(10, ...caps().filter(c => c.images).map(c => c.max_images || 1));
   const maxBytes = () => Math.min(10 * 1024 * 1024, ...caps().filter(c => c.images).map(c => c.max_image_bytes || 10 * 1024 * 1024));
   const types = () => ["image/png", "image/jpeg", "image/webp"].filter(type =>
     caps().filter(c => c.images).every(c => (c.image_mime_types || []).includes(type)));
   function incompatibility() {
-    const unsupported = supported().filter(m => !m.input_capabilities?.images);
+    const unsupported = supported().filter(m => imageCapabilityState(m) === "unsupported");
     return unsupported.length ? `Images are not supported by ${unsupported.map(m => m.id).join(", ")}. Choose image-capable models or clear images.` : "";
   }
   function notice(text, error = false) {
@@ -21,14 +33,14 @@ export function initImageUpload({onChange, onBusy}) {
     message.classList.toggle("error", error);
   }
   function render() {
-    section.hidden = !entries.length && !caps().some(c => c.images);
+    section.hidden = !entries.length && !canChooseImages();
     count.textContent = entries.length ? `${entries.length} / ${maxImages()}` : "";
     hint.textContent = `${types().map(type => type.split("/")[1].toUpperCase()).join(", ")} · up to ${maxImages()} images · ${(maxBody / 1024 / 1024).toFixed(1)} MiB total request`;
     input.accept = types().join(",");
     clear.hidden = !entries.length;
-    browse.disabled = locked || busy || !caps().some(c => c.images);
+    browse.disabled = locked || busy || !canChooseImages();
     clear.disabled = locked || busy;
-    drop.classList.toggle("is-disabled", locked || busy || !caps().some(c => c.images));
+    drop.classList.toggle("is-disabled", locked || busy || !canChooseImages());
     previews.replaceChildren(...entries.map((entry, index) => {
       const item = document.createElement("li");
       const img = document.createElement("img"); img.src = entry.dataUrl; img.alt = entry.name;
@@ -40,12 +52,13 @@ export function initImageUpload({onChange, onBusy}) {
     }));
     const problem = entries.length && (incompatibility() || (entries.length > maxImages() ? `The selected models accept at most ${maxImages()} images. Remove some images to continue.` : ""));
     if (problem) notice(problem, true);
+    else if (capabilityUnknown().length && !busy) notice(`Image support is temporarily unknown for ${capabilityUnknown().map(model => model.id).join(", ")}. Refresh model status when the service is back online.`);
   }
   async function addFiles(files) {
     if (locked || busy) return;
     const incoming = [...files];
     if (!incoming.length) return;
-    if (!caps().some(c => c.images)) { notice("Choose an image-capable model first.", true); return; }
+    if (!canChooseImages()) { notice("Choose an image-capable model first.", true); return; }
     const sequence = ++generation;
     busy = true; onBusy(true); notice("Reading images…"); render();
     try {

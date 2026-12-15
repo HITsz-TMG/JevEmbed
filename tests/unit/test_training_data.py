@@ -30,6 +30,17 @@ def test_compilation_matches_inference(tmp_path, client):
     assert "choice" not in example.texts
 
 
+def test_text_training_rejects_image_records_before_deduplication(tmp_path):
+    first = record(answer={"choice": "a"})
+    first["request"]["images"] = ["data:image/png;base64,aGVsbG8="]
+    second = json.loads(json.dumps(first))
+    second["id"] = "two"
+    second["request"]["images"] = ["data:image/png;base64,d29ybGQ="]
+    second["answers"]["q"] = {"choice": "b"}
+    with pytest.raises(ValidationError, match="Text-only training does not accept image"):
+        read(tmp_path, [first, second])
+
+
 def test_optional_metadata_is_accepted_but_never_used_for_training(tmp_path):
     row = record(answer={"choice": "a"})
     baseline = read(tmp_path, [row])[0]

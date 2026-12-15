@@ -26,7 +26,7 @@ Use **Playground** for one model, or open **Compare models** in the left sidebar
 
 When a selected model advertises image support in `/v1/models` (`input_capabilities`), an **Images** area appears below State. Choose or drop multiple PNG, JPEG, or WebP files, inspect the numbered previews, and remove individual images or clear the set. Text State may be empty when images are attached. The browser sends inline images in their displayed order; images are never replaced by captions. Compare sends the identical images to both models and applies their shared count, size, and format limits. Switching to an incompatible model keeps the images and explains what must change before running. Corrected JSONL exports retain the images.
 
-The built-in Kanana and Multimodal Gemma joint adapters accept up to 10 images per request, subject to their token limits. The default HTTP body limit is 2 MiB **including base64 and text**, so use smaller images when needed. The browser reads the active service limit from `/playground/api/config` and checks the complete request before submission. Images remain in the page's memory until reload; inference sends them to the configured server.
+The built-in Kanana and Multimodal Gemma joint adapters accept up to 10 images per request, subject to their token limits. The default HTTP body limit is 2 MiB **including base64 and text**, so use smaller images when needed. The browser reads the active service limit from `/playground/api/config` and checks the complete request before submission. Images remain in the page's memory until reload; inference sends them to the configured server. If a remote model is listed while its capability check is unavailable, the uploader treats image support as unknown and offers a model-status refresh; a known text-only model remains marked as unsupported.
 
 For two multimodal models with different dependency versions, run each in its own environment. For example, start the [Multimodal Gemma joint configuration](../configs/embeddinggemma-2-multimodal-joint.yaml) using `jevembed[gemma-multimodal,server]`:
 
@@ -45,7 +45,6 @@ python -m jevembed \
 
 Open `http://127.0.0.1:8012/playground/#/compare`. The `http_decision` adapter discovers the remote model's image capabilities from its registry and forwards the complete decision request to `/v1/systemone`. Keep port 8013 bound to loopback on the same host; only forward the main webpage port through SSH.
 
-See the [A100 dual-model guide](a100-multimodal.md) for separate environments, cached weights, server commands, and SSH forwarding on the existing A100 account.
 
 Use **Compose workflow** at `/playground/#/compose` to build a recursive decision tree from Choice, Score, and Noul nodes. The root may be any of the three types. Every result branch can contain more nodes at any depth, and each node needs a unique question ID. The JSON view exports `version`, `model`, `state`, and the nested `root`; **Copy**, **Download**, and **Download JSON Schema** make the configuration reusable from application code. Running the workflow evaluates one active node at a time and follows only the branch selected by the model.
 

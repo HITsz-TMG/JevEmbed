@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
   <title>Playground · JevEmbed</title>
-  <link rel="stylesheet" href="./style.css?v=20261206-images">
+  <link rel="stylesheet" href="./style.css?v=20261214-capability-refresh">
   <link rel="stylesheet" href="./games.css?v=20261001-composer4">
   <link rel="stylesheet" href="./composer.css?v=20261003-composer9">
-  <script type="module" src="./app.js?v=20261206-images"></script>
+  <script type="module" src="./app.js?v=20261214-capability-refresh"></script>
 </head>
 <body>
   <div id="app-shell" class="app-shell">
@@ -40,6 +40,7 @@
               <div class="field"><label id="model-label" for="model">Model</label><div class="select-wrap"><select id="model" aria-describedby="model-message"><option value="">Loading models…</option></select></div></div>
             </div>
             <p id="model-message" class="field-message" role="status"></p>
+            <button id="models-retry" class="quiet-button models-retry" type="button" hidden>Refresh model status</button>
             <div id="compare-model-wrap" class="field compare-model" hidden><label for="compare-model">Model B</label><div class="select-wrap"><select id="compare-model" aria-describedby="model-message"><option value="">Loading models…</option></select></div></div>
             <div class="field state-field"><div class="label-line"><label for="state">State</label><label class="small-check"><input id="json-state" type="checkbox"><span>JSON</span></label></div><textarea id="state" rows="4" spellcheck="true"></textarea><p class="helper">The message or situation the model will read.</p></div>
             <div id="image-upload" class="field image-upload" hidden>

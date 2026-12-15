@@ -63,6 +63,7 @@ class JevEmbed:
     def models(self):
         available = []
         for model, entry in self._models.items():
+            capability_status = "available"
             try:
                 capabilities = dict(getattr(entry.backend, "input_capabilities", {}))
             except (BackendError, ValidationError) as exc:
@@ -71,9 +72,11 @@ class JevEmbed:
                 logging.getLogger(__name__).warning(
                     "Could not discover input capabilities for model %s: %s", model, exc)
                 capabilities = {}
+                capability_status = getattr(entry.backend, "input_capabilities_status", "unavailable")
             available.append({"id": model,
                               "aliases": [a for a, m in self._aliases.items() if m == model and a != model],
-                              "input_capabilities": capabilities})
+                              "input_capabilities": capabilities,
+                              "input_capabilities_status": capability_status})
         return available
 
     def _prepare(self, request):

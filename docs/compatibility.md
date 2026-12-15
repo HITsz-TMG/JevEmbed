@@ -18,7 +18,7 @@ JevEmbed v0.1 implements Jev-shaped JSON contracts based on the [API documentati
 | Backend failures | HTTP 502; the entire request fails without partial answers |
 | Confidence | Normalized entropy by default; CLM uses the top-probability margin; neither is prediction accuracy |
 | Usage | Tokens actually encoded on this call; cache hits are excluded; `output_tokens=0`; not official billing usage |
-| `GET /v1/models` | Registered IDs, aliases, and declared `input_capabilities` (image support and limits); official SDK metadata fields are not reproduced |
+| `GET /v1/models` | Registered IDs, aliases, declared `input_capabilities`, and `input_capabilities_status`; remote capability discovery may be `unavailable` while the model service is offline |
 | HTTP embedding backend | Float vectors, index reordering, batching, per-call usage, and bounded retries; requires a compatible `/v1/embeddings` service |
 | HTTP length enforcement | The deployment must reject overlong inputs; the generic adapter rejects truncation and server-owned templates |
 | Local templates | Sentence Transformers models use repository modules with `include_prompt=true`; the paired-projection backend supports configurable text rendering and pooling |

@@ -1,5 +1,5 @@
 import {PRESETS, buildQuestion, buildRequest, comparison, hardPrediction, labelsForQuestion, preferredModelId, scoreSummary, simpleCriteriaText, trainingRecord} from "./logic.mjs?v=20261206-images";
-import {initImageUpload} from "./images.mjs?v=20261206-images";
+import {initImageUpload} from "./images.mjs?v=20261214-capability-refresh";
 import {initGames} from "./games.js?v=20261001-composer4";
 import {initComposer} from "./composer.js?v=20261003-composer8";
 
@@ -7,6 +7,7 @@ const $ = id => document.getElementById(id);
 const ui = {
   appShell: $("app-shell"), navToggle: $("nav-toggle"), moduleList: $("module-list"),
   form: $("playground-form"), preset: $("preset"), model: $("model"), modelMessage: $("model-message"),
+  modelsRetry: $("models-retry"),
   state: $("state"), jsonState: $("json-state"), instructions: $("instructions"),
   criteria: $("criteria"), criteriaLabel: $("criteria-label"), criteriaHint: $("criteria-hint"),
   advanced: $("advanced"), advancedWrap: $("advanced-wrap"),
@@ -52,6 +53,7 @@ let availableModels = [];
 let maxRequestBytes = 2 * 1024 * 1024;
 let imageBusy = false;
 let modelsLoaded = false;
+let modelsRefreshing = false;
 const comboboxes = new Map();
 const games = initGames();
 let openCombobox = null;
@@ -447,7 +449,14 @@ function updateModelMessage() {
   else if (modelLoadError) ui.modelMessage.textContent = modelLoadError;
   else if (!modelCount) ui.modelMessage.textContent = "Start the server with a registered model to use the playground.";
   else if (isCompare() && modelCount < 2) ui.modelMessage.textContent = "Compare models needs two available models. Add another model to enable comparison.";
+  else if (availableModels.some(model => model.input_capabilities_status === "unavailable")) {
+    const unavailable = availableModels.filter(model => model.input_capabilities_status === "unavailable").map(model => model.id);
+    ui.modelMessage.textContent = `Capability discovery is temporarily unavailable for ${unavailable.join(", ")}. Image support is unknown; refresh after the service recovers.`;
+  }
   else ui.modelMessage.textContent = "";
+  ui.modelsRetry.hidden = !modelLoadError && !availableModels.some(model => model.input_capabilities_status === "unavailable");
+  ui.modelsRetry.disabled = modelsRefreshing;
+  ui.modelsRetry.textContent = modelsRefreshing ? "Refreshing…" : "Refresh model status";
 }
 
 function presetType() { return PRESETS[ui.preset.value].type; }
@@ -764,11 +773,15 @@ function exportCorrection() {
 }
 
 async function loadModels() {
+  const hadModels = modelsLoaded;
+  modelsRefreshing = true;
+  ui.modelsRetry.disabled = true;
   try {
     const response = await fetch("/v1/models");
     if (!response.ok) throw new Error(`Could not load models (${response.status}).`);
     const body = await response.json();
     const models = Array.isArray(body.data) ? body.data.filter(entry => typeof entry.id === "string" && entry.id) : [];
+    modelLoadError = null;
     availableModels = models;
     modelCount = models.length;
     const selectedModel = ui.model.value;
@@ -789,11 +802,16 @@ async function loadModels() {
     composer.setModels(models);
   } catch (error) {
     modelLoadError = error.message;
-    ui.model.replaceChildren(option("", "Models unavailable"));
-    ui.compareModel.replaceChildren(option("", "Models unavailable"));
-    games.setModels([]);
-    composer.setModels([], error.message);
+    if (!hadModels) {
+      availableModels = [];
+      modelCount = 0;
+      ui.model.replaceChildren(option("", "Models unavailable"));
+      ui.compareModel.replaceChildren(option("", "Models unavailable"));
+      games.setModels([]);
+      composer.setModels([], error.message);
+    }
   }
+  modelsRefreshing = false;
   modelsLoaded = true;
   updateImageModels();
   updateModelMessage();
@@ -811,6 +829,7 @@ fetch("/playground/api/config").then(response => response.ok ? response.json() :
   }
 }).catch(() => {});
 ui.form.addEventListener("submit", run);
+ui.modelsRetry.addEventListener("click", loadModels);
 ui.stop.addEventListener("click", () => controller?.abort());
 ui.correct.addEventListener("change", () => { ui.export.disabled = !ui.correct.value; render(); });
 ui.visualView.addEventListener("click", () => setResultView("visual", true));
