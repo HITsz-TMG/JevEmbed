@@ -455,7 +455,7 @@ function updateModelMessage() {
   }
   else ui.modelMessage.textContent = "";
   ui.modelsRetry.hidden = !modelLoadError && !availableModels.some(model => model.input_capabilities_status === "unavailable");
-  ui.modelsRetry.disabled = modelsRefreshing;
+  ui.modelsRetry.disabled = modelsRefreshing || Boolean(controller);
   ui.modelsRetry.textContent = modelsRefreshing ? "Refreshing…" : "Refresh model status";
 }
 
@@ -516,6 +516,7 @@ function setRunning(running) {
   ui.runLabel.textContent = running ? "Running…" : isCompare() ? "Compare models" : "Run example";
   ui.stop.disabled = !running;
   ui.stop.hidden = !running;
+  ui.modelsRetry.disabled = running || modelsRefreshing;
   ui.results.setAttribute("aria-busy", String(running));
   ui.results.classList.toggle("is-busy", running);
   ui.results.classList.toggle("is-first-run", running && !currentRun);
@@ -815,7 +816,7 @@ async function loadModels() {
   modelsLoaded = true;
   updateImageModels();
   updateModelMessage();
-  setRunning(false);
+  setRunning(Boolean(controller));
 }
 
 ui.preset.addEventListener("change", () => { setPreset(ui.preset.value); setStatus(""); });
