@@ -24,6 +24,7 @@
 
 ## News
 
+- 07/12/2026: 🗃️ [JevEmbed-Data-V2](https://huggingface.co/datasets/HIT-TMG/JevEmbed-Data-V2) is available for fine-tuning and evaluation, with 6.05 million labeled Choice, Score, and Noul examples across the train and test splits.
 - 07/12/2026: 🖼️ Added multi-image uploads, previews, and removal in Playground and Compare, with upload controls shown for image-capable models. Added Kanana image/message inference and [EmbeddingGemma 2 multimodal joint decisions](docs/multimodal-gemma.md) through the same Choice, Score, and Noul API. See [multimodal requests](docs/http.md#image-and-message-requests-kanana).
 - 23/11/2026: 🔌 Added support for [CLM-Qwen3.5-2B](configs/clm-qwen3.5-2b.yaml), [Jeva-4B](configs/jeva-4b.yaml), [Kanana-2-v-decide-3b-2611](configs/kanana-2-v-decide-3b-2611.yaml), [EmbeddingGemma Typed Decision](configs/embeddinggemma-2-ft-typed-decision.yaml), and [EmbeddingGemma2 Decision](configs/qnaug-embeddinggemma2-decision.yaml) for Choice, Score, and Noul decisions.
 - 29/9/2026: 📏 Added a versioned [benchmark module](docs/benchmark.md) with multi-file JSONL cases, unified Choice/Score/Noul evaluation, and structured JSON results.

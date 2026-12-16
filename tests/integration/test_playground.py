@@ -3,6 +3,7 @@
 from fastapi.testclient import TestClient
 
 from conftest import request
+from jevembed import __version__
 from jevembed.server import HTTPServiceLimits, create_app
 
 
@@ -12,6 +13,7 @@ def test_playground_is_opt_in_and_serves_its_assets(client):
     assert plain.get("/playground/").status_code == 404
 
     enabled = TestClient(create_app(client, enable_playground=True))
+    assert enabled.get("/openapi.json").json()["info"]["version"] == __version__
     redirect = enabled.get("/", follow_redirects=False)
     assert redirect.status_code in (307, 308)
     assert redirect.headers["location"].endswith("playground/")

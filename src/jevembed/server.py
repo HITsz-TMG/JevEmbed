@@ -3,6 +3,7 @@ import math
 import threading
 from dataclasses import dataclass
 
+from . import __version__
 from .errors import BackendError, ValidationError
 from .schemas import validate_request
 
@@ -37,7 +38,7 @@ def create_app(client, *, enable_debug=False, enable_playground=False, limits=No
     if not isinstance(limits, HTTPServiceLimits):
         raise TypeError("limits must be an HTTPServiceLimits instance")
     slots = threading.BoundedSemaphore(limits.max_concurrent_requests)
-    app = FastAPI(title="JevEmbed", version="0.1.0")
+    app = FastAPI(title="JevEmbed", version=__version__)
 
     @app.exception_handler(ValidationError)
     async def validation_error(request, exc):
