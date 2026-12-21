@@ -1,0 +1,16 @@
+model_id: embeddinggemma2-decision-router
+backend: gemma_router
+model_name_or_path: Ajeet-001/embeddinggemma2-decision-router
+aliases: [Ajeet-001/embeddinggemma2-decision-router]
+revision: 9809b3bc520b57f29e1c2e2df74f794708796337
+code_revision: 9809b3bc520b57f29e1c2e2df74f794708796337
+trust_remote_code: true
+device: auto
+dtype: auto
+expected_dimension: 768
+max_input_tokens: 2048
+overflow_policy: error
+prompts:
+  version: gemma_router-v1
+scoring:
+  calibration_status: upstream_checkpoint

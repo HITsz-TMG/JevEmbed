@@ -5,7 +5,7 @@ JevEmbed v0.1 implements Jev-shaped JSON contracts based on the [API documentati
 | Area | JevEmbed v0.1 behavior |
 | --- | --- |
 | Input | State and instructions accept strings, objects, or arrays; nested JSON accepts finite numbers, booleans, and null |
-| Multimodal input | Kanana and Multimodal Gemma joint accept multiple inline PNG/JPEG/WebP `images`; Kanana also accepts explicit `state_format: messages`. Remote decision models publish their capabilities; other backends reject images; see [request format](http.md#image-and-message-requests-kanana) |
+| Multimodal input | Kanana, Multimodal Gemma joint, and Meta Encoder accept multiple inline PNG/JPEG/WebP `images`. Decision Router and EG-JEV Indic accept one. Kanana also accepts explicit `state_format: messages`. Remote decision models publish their capabilities; other backends reject images; see [request format](http.md#image-and-message-requests-kanana) |
 | Top-level output | Only `model`, `answers`, and `usage`; diagnostics use a separate interface |
 | Choice | One or more candidates, with no fixed count limit; null descriptions encode the name alone; ties follow request order. Large candidate sets increase inference work and memory use |
 | Score | 2–10 levels; level numbers are excluded from encoded text; full distribution with string numeric keys |
@@ -62,6 +62,7 @@ The new decision models have incompatible Transformers requirements. Install eac
 | --- | --- | --- |
 | `clm,jeva` | CLM-Qwen3.5-2B and Jeva-4B | Python 3.12, Torch 2.9.1, Transformers 5.17.0 |
 | `gemma-decision` | mrm8488 and qnaug EmbeddingGemma decision heads | Torch 2.10 or later, Transformers 5.19.0; BF16 or FP32 |
+| `multimodal-embeddings` | Meta Encoder v1, EmbeddingGemma 2 Decision Router, EG-JEV Indic | Torch 2.9+, Transformers 5.20.2, FP32 or CUDA BF16 |
 | `kanana` | Kanana-2-v-decide-3b-2611 | Torch 2.10.0, Transformers 5.5.3 |
 | `gemma-multimodal` | Danny-Dasilva EmbeddingGemma 2 multimodal joint member | Torch 2.11.0, Torchvision 0.26.0, Transformers 5.19.0; CPU FP32 or CUDA BF16 |
 | `local` with tested constraints | Existing Sentence Transformers embedding configurations | Torch 2.8.0, Transformers 4.51.0, Sentence Transformers 5.3.0 |
@@ -69,3 +70,24 @@ The new decision models have incompatible Transformers requirements. Install eac
 Install each group with `python -m pip install -e '.[clm,jeva,server]'`, `python -m pip install -e '.[gemma-decision,server]'`, or `python -m pip install -e '.[kanana,server]'`. Jeva is pinned to commit `e2104e0720100f979f2cdd456a1cbbee96da0abd`. The existing `local` extra uses a different Transformers version.
 
 Use BF16 or FP32 for EmbeddingGemma; FP16 can produce NaNs. The mrm8488 model does not support custom Noul criteria. Model configurations pin their checkpoints and document the selected backend. `--explain` checks request compilation but does not verify model loading or full-checkpoint inference.
+
+### Multimodal embedding models
+
+Install the three adapters in one environment. For example, to compare the two single-image models in Playground, run
+
+```bash
+python -m pip install -e '.[multimodal-embeddings,server]'
+python -m jevembed --playground \
+  --config configs/embeddinggemma2-decision-router.yaml \
+  --config configs/embedding-gemma-multimodal-jev-indic.yaml
+```
+
+Open [Playground](http://127.0.0.1:8000/playground/) and select Compare. Loaded models stay in memory, so allow enough RAM or VRAM for both checkpoints and the Router vision backbone. To use Meta Encoder, pass `--config configs/meta-encoder-v1.yaml`. Its full weights require roughly 57 GB of storage. All three support Choice, Score, and Noul. Use at least two distinct Choice labels and nonempty instructions.
+
+| Checkpoint | Images per request | Context | How decisions are made |
+| --- | ---: | ---: | --- |
+| [Meta Encoder v1](https://huggingface.co/facebook/meta-encoder-v1) | 0–10 | 16,384 tokens per input | The native renderer produces separate query and candidate embeddings. JevEmbed caches them and scores cosine similarities at temperature 0.02. Use 2–26 choices and distinct nonempty Score levels. |
+| [EmbeddingGemma 2 Decision Router](https://huggingface.co/Ajeet-001/embeddinggemma2-decision-router) | 0–1 | 2,048 tokens per input | The native router combines embedding similarity with a learned head. Text-only Choice uses the head alone. Its image path is experimental. |
+| [EG-JEV Indic](https://huggingface.co/sulabhkatiyar/embedding-gemma-multimodal-jev-indic) | 0–1 | 2,048 tokens per packed sequence | The native encoder uses typed decision heads. Supply a nonempty state. The adapter rejects a request if any question cannot fit. Review the model card's research and noncommercial terms before use. |
+
+Image tokens count toward the context limits. The adapters reject overflow and extra images. For offline use, cache the pinned snapshots before setting `local_files_only: true`. Both Gemma adapters also use [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) at revision `f9972ac22e696a105c482202646979e33e4b5a1e`. Indic uses its processor and tokenizer. Router loads its visual backbone on the first image request. The configurations enable checkpoint code, so use trusted snapshots only.

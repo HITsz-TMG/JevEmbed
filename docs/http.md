@@ -147,7 +147,9 @@ truncation preserves images and can reject a request when protected content
 alone exceeds that limit.
 
 The [Multimodal Gemma joint adapter](multimodal-gemma.md) accepts the same
-`images` array with text/JSON State. Explicit message histories require Kanana.
+`images` array with text/JSON State. [Meta Encoder v1](compatibility.md#multimodal-embedding-models)
+accepts up to ten images. Decision Router and EG-JEV Indic accept at most one
+image each. Explicit message histories require Kanana.
 `GET /v1/models` returns each registered model's `input_capabilities`, including
 `images`, `messages`, `max_images`, `max_image_bytes`, and `image_mime_types`
 when supported. Undeclared capabilities are unavailable. The `http_decision`

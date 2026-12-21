@@ -24,6 +24,7 @@
 
 ## News
 
+- 21/12/2026: 🖼️ Added [Meta Encoder v1](configs/meta-encoder-v1.yaml), [EmbeddingGemma 2 Decision Router](configs/embeddinggemma2-decision-router.yaml), and [EG-JEV Indic](configs/embedding-gemma-multimodal-jev-indic.yaml) for image and text input across Choice, Score, and Noul. See [setup and image limits](docs/compatibility.md#multimodal-embedding-models).
 - 07/12/2026: 🗃️ [JevEmbed-Data-V2](https://huggingface.co/datasets/HIT-TMG/JevEmbed-Data-V2) is available for fine-tuning and evaluation, with 6.05 million labeled Choice, Score, and Noul examples across the train and test splits.
 - 07/12/2026: 🖼️ Added multi-image uploads, previews, and removal in Playground and Compare, with upload controls shown for image-capable models. Added Kanana image/message inference and [EmbeddingGemma 2 multimodal joint decisions](docs/multimodal-gemma.md) through the same Choice, Score, and Noul API. See [multimodal requests](docs/http.md#image-and-message-requests-kanana).
 - 23/11/2026: 🔌 Added support for [CLM-Qwen3.5-2B](configs/clm-qwen3.5-2b.yaml), [Jeva-4B](configs/jeva-4b.yaml), [Kanana-2-v-decide-3b-2611](configs/kanana-2-v-decide-3b-2611.yaml), [EmbeddingGemma Typed Decision](configs/embeddinggemma-2-ft-typed-decision.yaml), and [EmbeddingGemma2 Decision](configs/qnaug-embeddinggemma2-decision.yaml) for Choice, Score, and Noul decisions.
@@ -169,7 +170,7 @@ CLM-v0.1-8B uses [Qwen/Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B) as its ba
 
 The decision integrations retain released heads and rendering. See [decision model runtimes](docs/compatibility.md#decision-model-runtimes) for dependencies, model behavior, and use with the shared examples. Their model extras need separate compatible environments; core installation and `--explain` still require no model libraries.
 
-Kanana and [Multimodal Gemma joint](docs/multimodal-gemma.md) accept multiple inline image attachments. Kanana also accepts explicit message histories. Images are processed by native visual encoders; candidates remain text. Playground and Compare show upload controls based on each selected model's declared capabilities. See [image and message requests](docs/http.md#image-and-message-requests-kanana).
+Kanana, [Multimodal Gemma joint](docs/multimodal-gemma.md), and Meta Encoder v1 accept multiple inline image attachments. Decision Router and EG-JEV Indic accept one image per request. Kanana also accepts explicit message histories. Images are processed by native visual encoders; candidates remain text. Playground and Compare show upload controls based on each selected model's declared capabilities. See [image and message requests](docs/http.md#image-and-message-requests-kanana).
 
 See [model configuration and loading](docs/compatibility.md#model-configuration-and-loading) for aliases, truncation, remote-code trust, and model-specific behavior.
 

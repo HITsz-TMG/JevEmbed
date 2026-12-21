@@ -123,6 +123,10 @@ def open_image_attachments(sources):
     Pillow stays optional until a backend actually needs decoded images.
     Native processors that accept data URIs can consume image_source() directly.
     """
+    if not sources:
+        yield []
+        return
+
     from PIL import Image, UnidentifiedImageError
     import io
 

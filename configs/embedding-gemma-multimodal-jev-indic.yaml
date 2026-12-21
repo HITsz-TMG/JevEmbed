@@ -1,0 +1,16 @@
+model_id: embedding-gemma-multimodal-jev-indic
+backend: gemma_indic
+model_name_or_path: sulabhkatiyar/embedding-gemma-multimodal-jev-indic
+aliases: [sulabhkatiyar/embedding-gemma-multimodal-jev-indic]
+revision: 1af86451d9d602aaccedb31ddeed1a838dd4ca3b
+code_revision: 1af86451d9d602aaccedb31ddeed1a838dd4ca3b
+trust_remote_code: true
+device: auto
+dtype: auto
+expected_dimension: 768
+max_input_tokens: 2048
+overflow_policy: error
+prompts:
+  version: gemma_indic-v1
+scoring:
+  calibration_status: upstream_checkpoint

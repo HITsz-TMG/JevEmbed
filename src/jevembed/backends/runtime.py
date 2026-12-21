@@ -1,6 +1,32 @@
 """Shared device and dtype selection for local model backends."""
 
+import hashlib
+import importlib.util
+import sys
+import threading
+
 from ..errors import BackendError, ValidationError
+
+
+_IMPORT_LOCK = threading.RLock()
+
+
+def load_snapshot_module(path):
+    """Load a trusted, pinned module or package without modifying sys.path."""
+    name = "_jevembed_" + hashlib.sha256(str(path.absolute()).encode()).hexdigest()[:16]
+    with _IMPORT_LOCK:
+        if name not in sys.modules:
+            spec = importlib.util.spec_from_file_location(name, path)
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[name] = module  # Required for relative imports and dataclasses.
+            try:
+                spec.loader.exec_module(module)
+            except BaseException:
+                for key in list(sys.modules):
+                    if key == name or key.startswith(name + "."):
+                        del sys.modules[key]
+                raise
+        return sys.modules[name]
 
 
 def resolve_snapshot(config, *, allow_patterns=None):

@@ -2,15 +2,13 @@
 
 import hashlib
 import importlib
-import importlib.util
-import sys
 
 from ..compiler import compile_native_request
 from ..errors import BackendError, ValidationError
 from ..media import image_capabilities, open_image_attachments
 from ..scoring import decision_response
 from .base import LocalModelBackend
-from .runtime import resolve_device_dtype, resolve_snapshot
+from .runtime import load_snapshot_module, resolve_device_dtype, resolve_snapshot
 
 CODE_REVISION = "f9074d686e0a324dd4832911c891af1cca654300"
 
@@ -66,15 +64,7 @@ class GemmaMultimodalBackend(LocalModelBackend):
             root = resolve_snapshot(cfg, allow_patterns=[
                 "config.json", "gemma_decision/*.py", "joint/config.json",
                 "joint/head.safetensors", "joint/backbone/*"])
-            # Relative imports stay inside a unique package; do not change sys.path.
-            package = "_jevembed_gemma_mm_" + hashlib.sha256(str(root).encode()).hexdigest()[:16]
-            if package not in sys.modules:
-                spec = importlib.util.spec_from_file_location(
-                    package, root / "gemma_decision/__init__.py",
-                    submodule_search_locations=[str(root / "gemma_decision")])
-                module = importlib.util.module_from_spec(spec)
-                sys.modules[package] = module
-                spec.loader.exec_module(module)
+            package = load_snapshot_module(root / "gemma_decision/__init__.py").__name__
             typed = importlib.import_module(package + ".typed")
             schema = importlib.import_module(package + ".schema")
             capacity_error = importlib.import_module(package + ".backbone").CapacityError

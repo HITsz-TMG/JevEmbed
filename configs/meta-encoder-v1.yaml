@@ -1,0 +1,28 @@
+model_id: meta-encoder-v1
+backend: meta_encoder
+model_name_or_path: facebook/meta-encoder-v1
+aliases: [facebook/meta-encoder-v1]
+revision: 7615b21aee6eee8838a4682a6346613f088257a1
+code_revision: 7615b21aee6eee8838a4682a6346613f088257a1
+trust_remote_code: true
+device: auto
+dtype: auto
+expected_dimension: 6656
+max_input_tokens: 16384
+overflow_policy: error
+batch_size: 4
+cache_capacity: 128
+prompts:
+  version: meta-encoder-v1
+  query_template: "{text}"
+  serialization_mode: compact_json_ordered
+  noul_input_mapping: binary_candidates
+  noul_true_fallback: "Yes"
+  noul_false_fallback: "No"
+scoring:
+  choice_temperature: 0.02
+  score_temperature: 0.02
+  noul_with_criteria: {slope: 50.0, intercept: 0.0}
+  noul_without_criteria: {slope: 50.0, intercept: 0.0}
+  confidence: normalized_entropy
+  calibration_status: upstream_checkpoint
