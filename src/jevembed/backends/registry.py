@@ -19,6 +19,7 @@ from .jeva_decide import JevaDecisionBackend, compile_jeva_request
 from .kanana_decide import KananaDecideBackend, compile_kanana_request
 from .paired_projection import PairedProjectionBackend
 from .sentence_transformers import SentenceTransformersBackend
+from .multimodal_embeddings import GemmaIndicBackend, GemmaRouterBackend, MetaEncoderBackend
 
 
 @dataclass(frozen=True)
@@ -44,7 +45,7 @@ class BackendSpec:
                                answer_position_pooling=True)
         diagnostics.update(self.prompt_diagnostics)
         if self.native_decisions:
-            diagnostics["vector_similarity_scoring"] = False
+            diagnostics.setdefault("vector_similarity_scoring", False)
         return diagnostics
 
     def owns_encoding_lock(self, backend):
@@ -73,6 +74,15 @@ BACKENDS = {
     "gemma_multimodal": BackendSpec(
         GemmaMultimodalBackend, compile_multimodal_gemma_request, native_decisions=True,
         prompt_diagnostics={"renderer": "native_multimodal_joint_state_question_option_spans"}),
+    "meta_encoder": BackendSpec(
+        MetaEncoderBackend, MetaEncoderBackend.compile_request, concurrent_encoding=True,
+        prompt_diagnostics={"renderer": "native_meta_encoder", "vector_similarity_scoring": True}),
+    "gemma_router": BackendSpec(
+        GemmaRouterBackend, GemmaRouterBackend.compile_request, native_decisions=True,
+        prompt_diagnostics={"renderer": "native_gemma_router", "vector_similarity_scoring": True}),
+    "gemma_indic": BackendSpec(
+        GemmaIndicBackend, GemmaIndicBackend.compile_request, native_decisions=True,
+        prompt_diagnostics={"renderer": "native_gemma_indic"}),
     "http_decision": BackendSpec(
         HTTPDecisionBackend, compile_http_decision_request, native_decisions=True,
         prompt_diagnostics={"renderer": "remote_native_decision_api"}),

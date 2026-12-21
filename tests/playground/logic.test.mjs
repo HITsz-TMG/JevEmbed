@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {buildQuestion, buildCompositionConfig, buildCompositionRequest, flattenCompositionConfig, buildRequest, comparison, hardPrediction, preferredModelId, scoreSummary, simpleCriteriaText, trainingRecord} from "../../src/jevembed/playground/logic.mjs";
-import {canUploadImages, imageCapabilityState} from "../../src/jevembed/playground/images.mjs";
+import {canUploadImages, imageCapabilityState, initImageUpload} from "../../src/jevembed/playground/images.mjs";
 import {executeWorkflow, layoutTree, moveNode, replaceNode, walkTree} from "../../src/jevembed/playground/composition.mjs";
 
 const draft = {model: "base", state: "A customer asks for a person", jsonState: false,
@@ -80,6 +80,27 @@ test("export keeps corrected Choice supervision separate from raw model predicti
     {model: "other", prediction: secondPrediction}]);
   assert.deepEqual(compared.answers, {decision: {choice: "human"}});
   assert.equal(trainingRecord(run, "human", "example-3", null).metadata.predictions.length, 1);
+});
+
+test("Compare constrains the file picker to the lowest image limit and restores multi-select", t => {
+  const elements = {};
+  const getElementById = id => elements[id] ??= {
+    addEventListener() {}, replaceChildren() {}, classList: {toggle() {}},
+  };
+  const previous = globalThis.document;
+  t.after(() => {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  });
+  globalThis.document = {getElementById};
+  const upload = initImageUpload({});
+  const models = [10, 1].map(n => ({id: String(n), input_capabilities: {images: true, max_images: n}}));
+  upload.configure(models, ["10", "1"]);
+  assert.equal(elements["image-files"].multiple, false);
+  assert.match(elements["image-hint"].textContent, /up to 1 image\b/);
+  upload.configure(models, ["10"]);
+  assert.equal(elements["image-files"].multiple, true);
+  assert.match(elements["image-hint"].textContent, /up to 10 images/);
 });
 
 test("export retains image attachments for replay and multimodal evaluation", () => {

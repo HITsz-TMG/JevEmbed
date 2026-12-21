@@ -1,5 +1,5 @@
 import {PRESETS, buildQuestion, buildRequest, comparison, hardPrediction, labelsForQuestion, preferredModelId, scoreSummary, simpleCriteriaText, trainingRecord} from "./logic.mjs?v=20261206-images";
-import {initImageUpload} from "./images.mjs?v=20261214-capability-refresh";
+import {initImageUpload} from "./images.mjs?v=20261221-image-limits";
 import {initGames} from "./games.js?v=20261001-composer4";
 import {initComposer} from "./composer.js?v=20261003-composer8";
 

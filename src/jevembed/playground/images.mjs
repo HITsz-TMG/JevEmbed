@@ -21,6 +21,7 @@ export function initImageUpload({onChange, onBusy}) {
   const capabilityUnknown = () => supported().filter(m => imageCapabilityState(m) === "unknown");
   const canChooseImages = () => canUploadImages(supported());
   const maxImages = () => Math.min(10, ...caps().filter(c => c.images).map(c => c.max_images || 1));
+  const imageLimit = () => maxImages() === 1 ? "1 image" : `${maxImages()} images`;
   const maxBytes = () => Math.min(10 * 1024 * 1024, ...caps().filter(c => c.images).map(c => c.max_image_bytes || 10 * 1024 * 1024));
   const types = () => ["image/png", "image/jpeg", "image/webp"].filter(type =>
     caps().filter(c => c.images).every(c => (c.image_mime_types || []).includes(type)));
@@ -35,8 +36,9 @@ export function initImageUpload({onChange, onBusy}) {
   function render() {
     section.hidden = !entries.length && !canChooseImages();
     count.textContent = entries.length ? `${entries.length} / ${maxImages()}` : "";
-    hint.textContent = `${types().map(type => type.split("/")[1].toUpperCase()).join(", ")} · up to ${maxImages()} images · ${(maxBody / 1024 / 1024).toFixed(1)} MiB total request`;
+    hint.textContent = `${types().map(type => type.split("/")[1].toUpperCase()).join(", ")} · up to ${imageLimit()} · ${(maxBody / 1024 / 1024).toFixed(1)} MiB total request`;
     input.accept = types().join(",");
+    input.multiple = maxImages() > 1;
     clear.hidden = !entries.length;
     browse.disabled = locked || busy || !canChooseImages();
     clear.disabled = locked || busy;
@@ -50,7 +52,7 @@ export function initImageUpload({onChange, onBusy}) {
       remove.addEventListener("click", () => { entries.splice(index, 1); notice(""); render(); onChange(); });
       item.append(img, label, remove); return item;
     }));
-    const problem = entries.length && (incompatibility() || (entries.length > maxImages() ? `The selected models accept at most ${maxImages()} images. Remove some images to continue.` : ""));
+    const problem = entries.length && (incompatibility() || (entries.length > maxImages() ? `The selected models accept at most ${imageLimit()}. Remove some images to continue.` : ""));
     if (problem) notice(problem, true);
     else if (capabilityUnknown().length && !busy) notice(`Image support is temporarily unknown for ${capabilityUnknown().map(model => model.id).join(", ")}. Refresh model status when the service is back online.`);
   }
@@ -62,7 +64,7 @@ export function initImageUpload({onChange, onBusy}) {
     const sequence = ++generation;
     busy = true; onBusy(true); notice("Reading images…"); render();
     try {
-      if (entries.length + incoming.length > maxImages()) throw Error(`You can attach up to ${maxImages()} images. No files were added.`);
+      if (entries.length + incoming.length > maxImages()) throw Error(`You can attach up to ${imageLimit()}. No files were added.`);
       const accepted = types();
       const loaded = [];
       for (const file of incoming) {
@@ -101,7 +103,7 @@ export function initImageUpload({onChange, onBusy}) {
       if (busy) throw Error("Wait for the images to finish loading.");
       if (entries.length) {
         if (incompatibility()) throw Error(incompatibility());
-        if (entries.length > maxImages()) throw Error(`The selected models accept at most ${maxImages()} images.`);
+        if (entries.length > maxImages()) throw Error(`The selected models accept at most ${imageLimit()}.`);
         if (entries.some(e => (e.dataUrl.length - e.dataUrl.indexOf(",") - 1) * 3 / 4 > maxBytes() + 2))
           throw Error("One of the images exceeds the selected model's file size limit. Remove it or choose a smaller image.");
         if (entries.some(e => !types().some(type => e.dataUrl.startsWith(`data:${type};base64,`))))
